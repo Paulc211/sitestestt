@@ -1,0 +1,13 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-18T23:10:00Z"},"title":"CHATTERBOX UI mockup","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":900,"title":"Desktop app · Live session","expand":"fill","is_interactive":true},
+"Overlay.dc.html":{"x":1520,"y":0,"w":460,"h":720,"title":"OBS browser-source overlay"},
+"Review.dc.html":{"x":0,"y":1020,"w":1280,"h":860,"title":"Post-session review (coaching)","expand":"fill"}
+},
+"order":["Main.dc.html","Overlay.dc.html","Review.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-270,"text":"CHATTERBOX — UI mockup v0 (desktop app, OBS overlay, session review)","kind":"title1","maxW":1980},
+"s1":{"x":2060,"y":0,"w":320,"text":"Overlay sits over your game in OBS as a Browser Source. Transparent background; the dark backdrop here only stands in for gameplay. 'Simulated audience' label stays on by default.","fill":"orange"},
+"s2":{"x":1360,"y":1020,"w":320,"text":"Review opens after you end a session. Metrics are computed locally; the written notes come from one LLM call. Tone rule: practical, never discouraging.","fill":"teal"}
+},
+"designSystems":[]}
