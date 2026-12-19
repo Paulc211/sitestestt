@@ -231,6 +231,8 @@ it. Users can create and edit personas in the UI.
 
 ## 6. Operating cost estimate
 
+> **Superseded by `02-cost-analysis.md` (2026-12-19).** That document models 1/2/4-hour days, seven architectures, and recommends a mixed Haiku/Sonnet routing at about $0.38 per hour instead of Sonnet-for-everything. The figures below are kept for history.
+
 Prices are the current Anthropic list prices (per million tokens): Haiku 5.5 $0.10 in /
 $0.50 out; Sonnet 5.5 $2 / $10; Opus 5.5 $4 / $20. Deepgram Nova-3 multilingual
 streaming is roughly $0.35/hour on its current promotional rate (regular rate ≈ $0.55/hour).
