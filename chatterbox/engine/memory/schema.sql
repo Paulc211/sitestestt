@@ -104,17 +104,21 @@ CREATE TABLE IF NOT EXISTS spend_ledger (
   role TEXT NOT NULL,
   provider TEXT NOT NULL,
   model TEXT NOT NULL,
-  status TEXT NOT NULL,           -- reserved | settled | failed | local
+  status TEXT NOT NULL,           -- reserved | settled | unknown | failed | local
   est_usd REAL NOT NULL DEFAULT 0,
-  usd REAL NOT NULL DEFAULT 0,    -- settled amount (= est_usd until settled)
+  usd REAL NOT NULL DEFAULT 0,    -- amount that counts: estimate while reserved/unknown, actual once settled
   input_tokens INTEGER DEFAULT 0,
   cached_tokens INTEGER DEFAULT 0,
   cache_write_tokens INTEGER DEFAULT 0,
   output_tokens INTEGER DEFAULT 0,
   audio_seconds REAL DEFAULT 0,
   latency_ms INTEGER,
-  simulated INTEGER NOT NULL DEFAULT 1   -- 1 = mock provider (no real money), 0 = real provider
+  simulated INTEGER NOT NULL DEFAULT 1,  -- 1 = mock provider (no real money), 0 = real provider
+  pid INTEGER,                    -- process that made the reservation (crash recovery)
+  updated_ts REAL,                -- last status change
+  note TEXT                       -- failure reason / reconciliation note
 );
+CREATE INDEX IF NOT EXISTS idx_ledger_status ON spend_ledger(status);
 CREATE INDEX IF NOT EXISTS idx_ledger_ts ON spend_ledger(ts);
 CREATE INDEX IF NOT EXISTS idx_ledger_session ON spend_ledger(session_id);
 

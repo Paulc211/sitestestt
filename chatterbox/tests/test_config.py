@@ -54,3 +54,17 @@ def test_reload_picks_up_hand_edits(config_path):
     config_path.write_text(text, encoding="utf-8")
     mgr.reload()
     assert mgr.config.director.roast_level == 90
+
+
+def test_shipped_config_is_never_written_to(tmp_path, monkeypatch):
+    """A live engine must edit the per-user copy in the data dir, not the file in the install/repo."""
+    from engine.paths import DEFAULT_CONFIG
+    from engine.settings.config import ConfigManager
+
+    monkeypatch.setenv("CHATTERBOX_DATA_DIR", str(tmp_path / "data"))
+    before = DEFAULT_CONFIG.read_bytes()
+    cm = ConfigManager(DEFAULT_CONFIG)
+    assert cm.path == tmp_path / "data" / "config.yaml" and cm.path.exists()
+    cm.update({"budget": {"session_usd": 0}})
+    assert DEFAULT_CONFIG.read_bytes() == before
+    assert ConfigManager(DEFAULT_CONFIG).config.budget.session_usd == 0  # the user copy persisted

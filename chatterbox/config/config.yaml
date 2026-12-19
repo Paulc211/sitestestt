@@ -1,10 +1,14 @@
-# CHATTERBOX configuration. Edited by the Settings screen or by hand; hot-reloaded.
+# CHATTERBOX shipped defaults. On first run this file is copied to the data dir
+# (%LOCALAPPDATA%\CHATTERBOX\config.yaml) and the engine edits THAT copy, never this one.
 # Phase 1: every AI role runs on the mock provider. No keys, no paid calls.
 
 app:
   host: 127.0.0.1
   port: 8711
   data_dir: null          # null = %LOCALAPPDATA%\CHATTERBOX on Windows, ~/.chatterbox elsewhere
+  dev_origins: []         # e.g. ["http://localhost:5173"] while running the Vite dev server
+  network_guard: true     # block any outbound connection that is not loopback or inside the gateway
+  require_token: true     # writes need the per-launch token (UI fetches it from /api/token)
 
 budget:                   # API/provider spend only. Electricity is never counted here.
   monthly_usd: 25.00
@@ -13,6 +17,8 @@ budget:                   # API/provider spend only. Electricity is never counte
   reset_day: 1            # day of month the monthly total resets
   governor: auto          # auto | manual
   allow_unverified_pricing: false
+  count_simulated: true   # Phase 1: mock spend counts, so the gate is tested for real
+  call_timeout_s: 20      # a call past this is held as "unknown" (still counted), never freed
 
 roles:
   chat.default:   {provider: mock, model: mock-haiku,   options: {effort: low}}

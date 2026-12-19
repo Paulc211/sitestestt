@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 from pathlib import Path
+from typing import ClassVar
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -31,6 +32,19 @@ class MemoryStore:
         self._local = threading.local()
         with self.connect() as con:
             con.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+            self._migrate(con)
+
+    # Columns added after M1. CREATE IF NOT EXISTS does not add columns to an existing table.
+    _ADDED_COLUMNS: ClassVar[dict[str, dict[str, str]]] = {
+        "spend_ledger": {"pid": "INTEGER", "updated_ts": "REAL", "note": "TEXT"},
+    }
+
+    def _migrate(self, con: sqlite3.Connection) -> None:
+        for table, cols in self._ADDED_COLUMNS.items():
+            have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+            for name, typ in cols.items():
+                if name not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ}")
 
     def connect(self) -> sqlite3.Connection:
         con = getattr(self._local, "con", None)

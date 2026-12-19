@@ -2,45 +2,52 @@ import time
 
 from fastapi.testclient import TestClient
 
-
-def test_health_status_and_config_roundtrip(app):
-    with TestClient(app) as c:
-        assert c.get("/api/health").json()["ok"] is True
-        st = c.get("/api/status").json()
-        assert st["mode"] == "mock"
-        assert st["budget"]["monthly_usd"] == 25.0 and st["budget"]["session_usd"] == 2.0
-        assert "electricity" in st["budget"]["note"]
-
-        cfg = c.get("/api/config").json()
-        assert cfg["roles"]["chat.default"]["provider"] == "mock"
-
-        bad = c.put("/api/config", json={"budget": {"session_usd": -1}})
-        assert bad.status_code == 422
-
-        ok = c.put("/api/config", json={"director": {"activity": "high"}})
-        assert ok.status_code == 200 and ok.json()["director"]["activity"] == "high"
-        assert c.get("/api/config").json()["director"]["activity"] == "high"
+from tests.conftest import BASE, auth_headers, collect_until, recv_until, ws_connect
 
 
-def test_websocket_hello_ping_say_and_config_broadcast(app):
-    with TestClient(app) as c, c.websocket_connect("/ws") as ws:
-        hello = ws.receive_json()
-        assert hello["type"] == "hello" and hello["data"]["mode"] == "mock"
+def test_health_status_and_config_roundtrip(client):
+    c = client
+    assert c.get("/api/health").json()["ok"] is True
+    st = c.get("/api/status").json()
+    assert st["mode"] == "mock"
+    assert st["budget"]["monthly_usd"] == 25.0 and st["budget"]["session_usd"] == 2.0
+    assert "electricity" in st["budget"]["note"] and st["electricity"]["est_usd_per_hour"] > 0
+    assert st["session"]["id"] and st["network_guard"] is True
 
+    cfg = c.get("/api/config").json()
+    assert cfg["roles"]["chat.default"]["provider"] == "mock"
+
+    h = auth_headers(c)
+    bad = c.put("/api/config", json={"budget": {"session_usd": -1}}, headers=h)
+    assert bad.status_code == 422
+
+    ok = c.put("/api/config", json={"director": {"activity": "high"}}, headers=h)
+    assert ok.status_code == 200 and ok.json()["director"]["activity"] == "high"
+    assert c.get("/api/config").json()["director"]["activity"] == "high"
+
+
+def test_websocket_say_produces_budgeted_reply_and_config_broadcast(client):
+    c = client
+    with ws_connect(c) as ws:
         ws.send_json({"type": "ping"})
         assert ws.receive_json()["type"] == "pong"
 
         ws.send_json({"type": "say", "text": "bro did y'all see that"})
-        ev = ws.receive_json()
-        assert (
-            ev["type"] == "speech.final"
-            and ev["data"]["text"] == "bro did y'all see that"
-            and ev["source"] == "typed"
-        )
+        evs = {e["type"]: e for e in collect_until(ws, "chat.message")}
+        ev = evs["speech.final"]
+        assert ev["data"]["text"] == "bro did y'all see that" and ev["source"] == "typed"
+        call = evs["provider.call"]
+        assert call["data"]["status"] == "settled" and call["data"]["simulated"] is True
+        msg = evs["chat.message"]
+        assert msg["data"]["source"] == "provider" and msg["data"]["text"]
 
-        c.put("/api/config", json={"director": {"roast_level": 80}})
-        ev = ws.receive_json()
-        assert ev["type"] == "config.changed" and ev["data"]["patch"] == {"director": {"roast_level": 80}}
+        st = c.get("/api/status").json()
+        assert st["budget"]["spent_session_usd"] > 0 and st["budget"]["spent_month_usd"] > 0
+        assert st["ledger_rows"] == 1 and c.get("/api/ledger").json()[0]["status"] == "settled"
+
+        c.put("/api/config", json={"director": {"roast_level": 80}}, headers=auth_headers(c))
+        ev = recv_until(ws, "config.changed")
+        assert ev["data"]["patch"] == {"director": {"roast_level": 80}}
 
         ws.send_json({"type": "nope"})
         assert ws.receive_json()["type"] == "error"
@@ -48,10 +55,13 @@ def test_websocket_hello_ping_say_and_config_broadcast(app):
         assert ws.receive_json()["type"] == "error"
 
 
-def test_event_history_endpoint(app):
-    with TestClient(app) as c:
-        types = [e["type"] for e in c.get("/api/events").json()]
-        assert "engine.started" in types
+def test_event_history_and_new_session(client):
+    c = client
+    types = [e["type"] for e in c.get("/api/events").json()]
+    assert "engine.started" in types and "session.started" in types
+    first = c.get("/api/status").json()["session"]["id"]
+    r = c.post("/api/session/new", json={"game": "GTA"}, headers=auth_headers(c))
+    assert r.status_code == 200 and r.json()["id"] != first
 
 
 def test_startup_under_two_seconds(config_path):
@@ -59,6 +69,6 @@ def test_startup_under_two_seconds(config_path):
 
     t0 = time.perf_counter()
     app = create_app(config_path)
-    with TestClient(app) as c:
+    with TestClient(app, base_url=BASE) as c:
         c.get("/api/health")
     assert time.perf_counter() - t0 < 2.0

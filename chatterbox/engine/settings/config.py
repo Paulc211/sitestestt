@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -22,6 +23,12 @@ class AppSection(BaseModel):
     host: str = "127.0.0.1"
     port: int = Field(8711, ge=1024, le=65535)
     data_dir: str | None = None
+    # Browser origins allowed to talk to the engine besides its own loopback origin (Vite dev server).
+    dev_origins: list[str] = Field(default_factory=list)
+    # Refuse any outbound TCP connect that is not loopback and not inside the ProviderGateway.
+    network_guard: bool = True
+    # Mutating HTTP calls and WebSocket controls need the per-launch token from /api/token.
+    require_token: bool = True
 
     @field_validator("host")
     @classmethod
@@ -39,6 +46,10 @@ class BudgetSection(BaseModel):
     reset_day: int = Field(1, ge=1, le=28)
     governor: Literal["auto", "manual"] = "auto"
     allow_unverified_pricing: bool = False
+    # Phase 1: simulated (mock) spend counts against the budget so the gate is exercised for real.
+    count_simulated: bool = True
+    # Per-call timeout. A call that exceeds it is held as `unknown`, not freed.
+    call_timeout_s: float = Field(20.0, gt=0, le=300)
 
 
 class RoleRoute(BaseModel):
@@ -87,6 +98,25 @@ class AppConfig(BaseModel):
         return v
 
 
+def resolve_user_config(path: Path | str = DEFAULT_CONFIG) -> Path:
+    """The file the engine actually edits.
+
+    The shipped config is a read-only default (it lives in the install dir, or in the repo when run
+    from source). When it is the one requested, copy it to the data dir on first run and use the copy.
+    An explicit --config path is used as given.
+    """
+    from engine.paths import data_dir  # local import: paths has no dependency on this module
+
+    path = Path(path)
+    if path.resolve() != DEFAULT_CONFIG.resolve():
+        return path
+    shipped = load_config(path)
+    user = data_dir(shipped.app.data_dir) / "config.yaml"
+    if not user.exists():
+        shutil.copy(path, user)
+    return user
+
+
 def load_config(path: Path | str = DEFAULT_CONFIG) -> AppConfig:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     return AppConfig.model_validate(raw)
@@ -109,7 +139,7 @@ class ConfigManager:
     """Holds the live config; validates every change; notifies listeners; persists to YAML."""
 
     def __init__(self, path: Path | str = DEFAULT_CONFIG) -> None:
-        self.path = Path(path)
+        self.path = resolve_user_config(path)
         self._lock = threading.RLock()
         self._config = load_config(self.path)
         self._listeners: list[ChangeListener] = []
@@ -152,4 +182,11 @@ class ConfigManager:
         tmp.replace(self.path)  # atomic on the same filesystem
 
 
-__all__ = ["ROLE_NAMES", "AppConfig", "ConfigManager", "ValidationError", "load_config"]
+__all__ = [
+    "ROLE_NAMES",
+    "AppConfig",
+    "ConfigManager",
+    "ValidationError",
+    "load_config",
+    "resolve_user_config",
+]

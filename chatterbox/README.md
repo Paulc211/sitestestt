@@ -12,7 +12,7 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 | `config/config.yaml` | Role routing, budgets, Director defaults. Hot-reloaded. |
 | `config/pricing.yaml` | Per-model prices with verification status |
 | `tests/` | pytest suite (run before every milestone review) |
-| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` M1 report |
+| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` M1 report, `05` M2 report |
 | `tools/` | `cost_model.py`, `inspect_pc.ps1` |
 | `mockup/` | Source of the UI mockup canvas |
 
@@ -47,9 +47,21 @@ ruff check engine tests && ruff format --check engine tests
 
 Defaults are `$25/month` and `$2/session` of **API spend** (`config/config.yaml`). Electricity for
 local processing is an estimate shown separately in the UI and is never counted against a budget.
-Enforcement (reservation before every paid call) arrives in M2.
+Every model call reserves its estimated cost before it is made and settles the real cost after; a
+call whose outcome is unknown (timeout, crash) stays counted until reconciled. See
+`docs/05-m2-report.md` section 1. When the budget is exhausted the audience keeps talking from a
+free local line bank.
+
+## Local API security
+
+The engine listens on loopback only. Reads are open to local clients (the OBS overlay needs no
+secret). Writes need the per-launch token: `GET /api/token` from the UI, or read
+`engine.token` in the data dir. Requests with a foreign `Host` or `Origin` are refused. With
+`app.network_guard: true` the process cannot open any non-loopback connection outside the provider
+gateway. Running the Vite dev server? Add `http://localhost:5173` to `app.dev_origins`.
 
 ## Resource footprint
 
-The engine is a single process on loopback that does nothing until an event arrives. Measured in M1
-(see `docs/04-m1-report.md`): idle CPU well under 1% of one core, about 50 MB RSS.
+The engine is a single process on loopback that does nothing until an event arrives. Measured in M2
+(see `docs/05-m2-report.md`): idle CPU 0.13% of one core, 49 MB RSS. Everything so far was run on
+Linux; the report lists what still needs checking on Windows.

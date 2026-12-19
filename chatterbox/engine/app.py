@@ -1,4 +1,4 @@
-"""FastAPI application: REST for settings/status, WebSocket for live events, static UI + overlay."""
+"""FastAPI application: REST for settings/status/budget, WebSocket for live events, static UI + overlay."""
 
 from __future__ import annotations
 
@@ -16,10 +16,24 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from engine import __version__
+from engine.budget.gate import BudgetGate
 from engine.budget.ledger import Ledger
 from engine.bus import Event, EventBus
+from engine.chat.service import ChatService
 from engine.memory.store import MemoryStore
-from engine.paths import DEFAULT_CONFIG, UI_DIST, data_dir
+from engine.paths import DEFAULT_CONFIG, DEFAULT_PRICING, UI_DIST, data_dir
+from engine.providers.gateway import ProviderGateway
+from engine.providers.pricing import PricingTable
+from engine.providers.registry import ProviderRegistry
+from engine.safety import netguard
+from engine.security import (
+    MAX_WS_MESSAGE_BYTES,
+    SecurityMiddleware,
+    SecurityPolicy,
+    new_token,
+    write_token_file,
+)
+from engine.sessions import SessionManager
 from engine.settings.config import ConfigManager
 
 log = logging.getLogger(__name__)
@@ -28,39 +42,63 @@ log = logging.getLogger(__name__)
 class Engine:
     """Owns the long-lived objects. One per process."""
 
-    def __init__(self, config_path: Path | str = DEFAULT_CONFIG) -> None:
+    def __init__(
+        self, config_path: Path | str = DEFAULT_CONFIG, pricing_path: Path | str = DEFAULT_PRICING
+    ) -> None:
         self.started_at = time.time()
         self.config_mgr = ConfigManager(config_path)
-        self.data_dir = data_dir(self.config_mgr.config.app.data_dir)
+        cfg = self.config_mgr.config
+        self.data_dir = data_dir(cfg.app.data_dir)
         self.bus = EventBus()
         self.store = MemoryStore(self.data_dir / "chatterbox.db")
         self.ledger = Ledger(self.store)
+        self.sessions = SessionManager(self.store, self.bus)
+        self.pricing = PricingTable(pricing_path, allow_unverified=cfg.budget.allow_unverified_pricing)
+        self.registry = ProviderRegistry()
+        self.gate = BudgetGate(self.ledger, self.config_mgr, self.bus)
+        self.gateway = ProviderGateway(self.registry, self.pricing, self.gate, self.config_mgr, self.bus)
+        self.chat = ChatService(self.bus, self.gateway, self.gate, self.sessions)
+        self.token = new_token()
+        write_token_file(self.data_dir / "engine.token", self.token)
+        self.policy = SecurityPolicy(
+            cfg.app.host, cfg.app.port, cfg.app.dev_origins, cfg.app.require_token, self.token
+        )
         self.clients: set[WebSocket] = set()
+        self.authed: set[WebSocket] = set()
+        self.recovered: list[str] = []
         self.config_mgr.on_change(self._on_config_change)
 
     # -- config -------------------------------------------------------
     def _on_config_change(self, old: Any, new: Any, patch: dict[str, Any]) -> None:
+        self.pricing.allow_unverified = new.budget.allow_unverified_pricing
         if self.bus._loop is not None:
             self.bus.publish_threadsafe("config.changed", patch=patch)
 
     # -- status -------------------------------------------------------
     def status(self) -> dict[str, Any]:
         cfg = self.config_mgr.config
+        snap = self.gate.snapshot(self.sessions.current_id)
         return {
             "version": __version__,
             "uptime_s": round(time.time() - self.started_at, 1),
             "data_dir": str(self.data_dir),
-            "mode": "mock" if all(r.provider == "mock" for r in cfg.roles.values()) else "mixed",
+            "mode": "mock" if all(r.provider in ("mock", "local") for r in cfg.roles.values()) else "mixed",
             "roles": {k: f"{v.provider}/{v.model}" for k, v in cfg.roles.items()},
-            "budget": {
-                "monthly_usd": cfg.budget.monthly_usd,
-                "session_usd": cfg.budget.session_usd,
-                "spent_month_usd": 0.0,  # real sums arrive with the BudgetGate in M2
-                "spent_session_usd": 0.0,
-                "note": "API spend only; electricity is reported separately and never budgeted",
+            "providers_available": self.registry.available(),
+            "session": self.sessions.info(),
+            "budget": snap.to_json(),
+            "electricity": {  # estimate only, never budgeted, never in the ledger
+                "note": "Local processing electricity is an estimate shown for transparency; it is not API spend.",
+                "est_usd_per_hour": 0.02,
             },
+            "network_guard": netguard.installed(),
             "clients": len(self.clients),
             "ledger_rows": self.ledger.count(),
+            "recovered_reservations": len(self.recovered),
+            "chat": {
+                "provider_replies": self.chat.provider_replies,
+                "local_replies": self.chat.local_replies,
+            },
         }
 
     # -- websocket fan-out -------------------------------------------
@@ -74,32 +112,73 @@ class Engine:
                 dead.append(ws)
         for ws in dead:
             self.clients.discard(ws)
+            self.authed.discard(ws)
 
 
-def create_app(config_path: Path | str = DEFAULT_CONFIG) -> FastAPI:
-    engine = Engine(config_path)
+def create_app(
+    config_path: Path | str = DEFAULT_CONFIG, pricing_path: Path | str = DEFAULT_PRICING
+) -> FastAPI:
+    engine = Engine(config_path, pricing_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if engine.config_mgr.config.app.network_guard:
+            netguard.install()
         engine.bus.bind_loop(asyncio.get_running_loop())
         engine.bus.subscribe("*", lambda ev: engine.broadcast(ev.to_json()))
-        await engine.bus.publish("engine.started", version=__version__)
+        engine.recovered = engine.gate.recover()
+        engine.sessions.start(engine.config_mgr.config.model_dump(mode="json"))
+        await engine.bus.publish("engine.started", version=__version__, session=engine.sessions.current_id)
         log.info("engine ready in %.0f ms", (time.time() - engine.started_at) * 1000)
         yield
         await engine.bus.publish("engine.stopping")
+        await engine.chat.drain()
+        engine.sessions.end()
         engine.store.close()
 
     app = FastAPI(title="CHATTERBOX engine", version=__version__, lifespan=lifespan)
     app.state.engine = engine
+    app.add_middleware(SecurityMiddleware, policy=engine.policy)
 
     # -- REST ----------------------------------------------------------
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
         return {"ok": True, "version": __version__}
 
+    @app.get("/api/token")
+    async def token() -> dict[str, Any]:
+        # Readable only by same-origin pages and local processes (no CORS headers are ever sent).
+        return {"token": engine.token}
+
     @app.get("/api/status")
     async def status() -> dict[str, Any]:
         return engine.status()
+
+    @app.get("/api/budget")
+    async def budget() -> dict[str, Any]:
+        return engine.gate.snapshot(engine.sessions.current_id).to_json()
+
+    @app.get("/api/ledger")
+    async def ledger(n: int = 100, status: str | None = None) -> list[dict[str, Any]]:
+        return engine.ledger.rows(status=status, limit=min(max(n, 1), 1000))
+
+    @app.post("/api/ledger/{row_id}/reconcile")
+    async def reconcile(row_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Confirm an `unknown` row from real usage or a bill. {"usd": 0.0123, "note": "..."}"""
+        try:
+            usd = float(body.get("usd", 0.0))
+        except (TypeError, ValueError) as e:
+            raise HTTPException(422, "usd must be a number") from e
+        if usd < 0:
+            raise HTTPException(422, "usd must be >= 0")
+        if not engine.gate.reconcile(row_id, usd, str(body.get("note", "reconciled manually"))):
+            raise HTTPException(409, "row is not in unknown state")
+        return engine.ledger.get(row_id) or {}
+
+    @app.post("/api/session/new")
+    async def new_session(body: dict[str, Any] | None = None) -> dict[str, Any]:
+        engine.sessions.start(engine.config_mgr.config.model_dump(mode="json"), game=(body or {}).get("game"))
+        return engine.sessions.info()
 
     @app.get("/api/config")
     async def get_config() -> dict[str, Any]:
@@ -128,16 +207,22 @@ def create_app(config_path: Path | str = DEFAULT_CONFIG) -> FastAPI:
             )
             while True:
                 raw = await ws.receive_text()
+                if len(raw) > MAX_WS_MESSAGE_BYTES:
+                    await ws.send_text(
+                        json.dumps({"type": "error", "data": {"message": "message too large"}})
+                    )
+                    continue
                 try:
                     msg = json.loads(raw)
                 except json.JSONDecodeError:
                     await ws.send_text(json.dumps({"type": "error", "data": {"message": "invalid JSON"}}))
                     continue
-                await handle_client_message(engine, ws, msg)
+                await handle_client_message(engine, ws, msg if isinstance(msg, dict) else {})
         except WebSocketDisconnect:
             pass
         finally:
             engine.clients.discard(ws)
+            engine.authed.discard(ws)
 
     # -- static UI + overlay ------------------------------------------
     if UI_DIST.exists():
@@ -160,19 +245,37 @@ def create_app(config_path: Path | str = DEFAULT_CONFIG) -> FastAPI:
     return app
 
 
+READ_ONLY_WS = {"ping", "status", "auth"}
+
+
 async def handle_client_message(engine: Engine, ws: WebSocket, msg: dict[str, Any]) -> None:
     kind = msg.get("type")
     if kind == "ping":
         await ws.send_text(json.dumps({"type": "pong", "ts": time.time()}))
-    elif kind == "say":
-        text = str(msg.get("text", "")).strip()
+        return
+    if kind == "status":
+        await ws.send_text(json.dumps({"type": "status", "data": engine.status(), "ts": time.time()}))
+        return
+    if kind == "auth":
+        if engine.policy.token_ok(str(msg.get("token", ""))):
+            engine.authed.add(ws)
+            await ws.send_text(json.dumps({"type": "auth", "data": {"ok": True}}))
+        else:
+            await ws.send_text(json.dumps({"type": "auth", "data": {"ok": False}}))
+        return
+    # Everything below changes engine state: the client must have authenticated.
+    if engine.policy.require_token and ws not in engine.authed:
+        await ws.send_text(
+            json.dumps({"type": "error", "data": {"message": "not authenticated", "code": 401}})
+        )
+        return
+    if kind == "say":
+        text = str(msg.get("text", "")).strip()[:2000]
         if text:
             # Typed speech: the Phase 1 stand-in for the microphone. Flows through the bus like real STT.
             await engine.bus.publish(
                 Event(type="speech.final", data={"text": text, "language": "auto"}, source="typed")
             )
-    elif kind == "status":
-        await ws.send_text(json.dumps({"type": "status", "data": engine.status(), "ts": time.time()}))
     else:
         await ws.send_text(
             json.dumps({"type": "error", "data": {"message": f"unknown message type {kind!r}"}})

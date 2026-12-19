@@ -10,7 +10,6 @@ import argparse
 import logging
 import threading
 import time
-import urllib.request
 
 import uvicorn
 
@@ -18,15 +17,14 @@ from engine.app import create_app
 from engine.paths import DEFAULT_CONFIG
 
 
-def _wait_until_up(url: str, timeout: float = 10.0) -> float:
+def _wait_until_up(server: uvicorn.Server, timeout: float = 10.0) -> float:
+    """Wait for uvicorn's own `started` flag. No HTTP client: the engine never imports one (see tests/test_isolation.py)."""
     t0 = time.time()
     while time.time() - t0 < timeout:
-        try:
-            with urllib.request.urlopen(url, timeout=0.5):
-                return time.time() - t0
-        except Exception:  # noqa: BLE001
-            time.sleep(0.05)
-    raise RuntimeError(f"engine did not come up at {url} within {timeout}s")
+        if server.started:
+            return time.time() - t0
+        time.sleep(0.02)
+    raise RuntimeError(f"engine did not start within {timeout}s")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -56,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
 
     thread = threading.Thread(target=server.run, name="engine-server", daemon=True)
     thread.start()
-    took = _wait_until_up(f"{url}/api/health")
+    took = _wait_until_up(server)
     print(f"CHATTERBOX engine up in {took * 1000:.0f} ms at {url}")
 
     try:
