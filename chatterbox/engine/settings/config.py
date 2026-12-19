@@ -69,6 +69,11 @@ class DirectorSection(BaseModel):
     silence_nudge_minutes: float = Field(4, ge=0.5, le=60)
     # Reply delays are scaled by this. 1.0 = human-feeling pauses, 0 = instant (tests, fast scenario runs).
     time_scale: float = Field(1.0, ge=0.0, le=10.0)
+    # Hard cap on audience messages per stream-minute at each activity level. The Director plans within it.
+    pace: dict[Literal["low", "medium", "high"], int] = Field(
+        default_factory=lambda: {"low": 4, "medium": 8, "high": 14}
+    )
+    key_moments: bool = True  # promote deaths, wins, crash streaks and high wanted levels to bigger beats
 
 
 class CastOverride(BaseModel):

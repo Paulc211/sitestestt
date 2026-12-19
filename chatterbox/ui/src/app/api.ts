@@ -41,3 +41,20 @@ export async function updatePersona(id: string, patch: { enabled?: boolean; acti
   if (!r.ok) throw new Error(`cast update failed: ${r.status}`)
   return r.json()
 }
+
+// -- scenario player (Phase 1 stand-in for mic + vision) ------------------------------------
+export type ScenarioInfo = { id: string; title: string; duration_s: number; events: number; speech: number; scene: number }
+
+export async function fetchScenarios(): Promise<ScenarioInfo[]> {
+  return (await fetch('/api/scenarios')).json()
+}
+
+export async function scenarioCommand(cmd: 'play' | 'pause' | 'resume' | 'stop' | 'speed', body: Record<string, unknown> = {}) {
+  const r = await fetch(`/api/scenario/${cmd}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'X-Chatterbox-Token': await getToken() },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw new Error(`scenario ${cmd} failed: ${r.status}`)
+  return r.json()
+}

@@ -31,7 +31,10 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   trigger TEXT,                   -- event type that caused it
   beat_id TEXT,                   -- groups messages of one Director beat
   source TEXT NOT NULL,           -- banter | mock-llm | anthropic | ...
-  role TEXT                       -- chat.default | chat.keymoment
+  role TEXT,                      -- chat.default | chat.keymoment
+  reply_to INTEGER,               -- chat_messages.id this message answers (threads)
+  addressed_to TEXT,              -- persona id or 'streamer'
+  key_moment TEXT                 -- set when the Director promoted the beat (death, crash_streak, ...)
 );
 
 CREATE TABLE IF NOT EXISTS events (

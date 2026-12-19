@@ -31,8 +31,50 @@ export type Status = {
   ledger_rows: number
   recovered_reservations: number
   chat: { provider_replies: number; local_replies: number }
+  director: {
+    activity: 'low' | 'medium' | 'high'
+    language_mix: number
+    roast_level: number
+    pace_cap_per_min: number
+    busyness: number
+    heat: number
+    msgs_per_min: number
+    beats: number
+    last_moment: { ts: number; kind: string; title: string; score: number } | null
+  }
+  scenario: ScenarioState
 }
-export type ChatMessage = { persona_id: string; handle: string; name: string; color: string; text: string; lang: string; trigger: string; kind: string; source: string; usd: number; reason: string | null; ts: number }
+export type ScenarioState = {
+  state: 'stopped' | 'playing' | 'paused' | 'finished'
+  id: string | null
+  title: string | null
+  speed: number
+  position_s: number
+  duration_s: number | null
+  next_index: number
+  events: number
+}
+export type ChatMessage = {
+  id: number | null
+  persona_id: string
+  handle: string
+  name: string
+  color: string
+  text: string
+  lang: string
+  trigger: string
+  kind: string
+  heat: number
+  source: string
+  usd: number
+  reason: string | null
+  beat_id: string
+  reply_to: number | null
+  addressed_to: string | null
+  addressed_handle: string | null
+  key_moment: string | null
+  ts: number
+}
 
 type State = {
   connected: boolean
@@ -106,7 +148,7 @@ export function connect() {
     }
     useEngine.setState((s) => ({ events: [...s.events.slice(-199), ev] }))
     // Anything that moves money or changes config: pull a fresh snapshot.
-    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type === 'cast.changed') {
+    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type.startsWith('scenario.') || ev.type === 'cast.changed' || ev.type === 'director.note') {
       void refreshStatus()
     }
   }

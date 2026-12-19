@@ -10,6 +10,8 @@ from tests.conftest import BASE, auth_headers, collect_until, patch_config, ws_c
 @pytest.mark.parametrize(
     "text, trigger",
     [
+        ("the plan is to finish the mission and not crash", "speech"),  # negated trigger words do not fire
+        ("don't worry I won't hit the wall", "speech"),
         ("I crashed into the wall again", "crash"),
         ("bro I'm dead, wasted", "death"),
         ("LETS GO first try", "win"),
@@ -115,30 +117,28 @@ async def test_silence_policy_and_callbacks(config_path, monkeypatch):
     patch_config(config_path, {"director": {"time_scale": 0.0, "silence_nudge_minutes": 1}})
     app = create_app(config_path)
     engine = app.state.engine
-    t = [1_000_000.0]
-    engine.chat.clock = lambda: t[0]
-    engine.chat.banter.clock = engine.chat.clock
-    engine.chat.banter.antirepeat.clock = engine.chat.clock
+    clock = engine.clock  # one StreamClock drives chat, Director, room, banter and anti-repeat
+    clock.freeze(1_000_000.0)
     seen = []
     engine.bus.subscribe("chat.message", lambda ev: seen.append(ev.data))
     import asyncio
 
     engine.bus.bind_loop(asyncio.get_running_loop())
     engine.sessions.start()
-    engine.chat.last_speech_ts = t[0]
+    engine.chat.room.streamer_last_speech_ts = clock.now()
     await engine.chat.tick()
     assert seen == []
-    t[0] += 61
+    clock.advance(61)
     await engine.chat.tick()
     assert seen and all(m["trigger"] in ("silence", "bit") for m in seen)
     n = len(seen)
     await engine.chat.tick()  # within the nudge cooldown: nothing more
     assert len(seen) == n
     # A callback scheduled off something the streamer said fires when due.
-    engine.chat.last_said = "I never crash on this corner"
+    engine.chat.room.last_said = "I never crash on this corner"
     ray = engine.cast.get("quiet_ray")
     engine.chat.banter.schedule_callback(ray, engine.chat.context(), delay_s=30)
-    t[0] += 31
+    clock.advance(31)
     await engine.chat.tick()
     assert seen[-1]["trigger"] == "callback" and "never crash on this corner" in seen[-1]["text"]
     engine.store.close()

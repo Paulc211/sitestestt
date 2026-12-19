@@ -37,6 +37,9 @@ class MemoryStore:
     # Columns added after M1. CREATE IF NOT EXISTS does not add columns to an existing table.
     _ADDED_COLUMNS: ClassVar[dict[str, dict[str, str]]] = {
         "spend_ledger": {"pid": "INTEGER", "updated_ts": "REAL", "note": "TEXT"},
+        # M4: conversation threads. reply_to = chat_messages.id this answers; addressed_to = persona id
+        # or "streamer"; key_moment = kind when the Director promoted the beat.
+        "chat_messages": {"reply_to": "INTEGER", "addressed_to": "TEXT", "key_moment": "TEXT"},
     }
 
     def _migrate(self, con: sqlite3.Connection) -> None:

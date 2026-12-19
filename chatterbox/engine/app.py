@@ -20,6 +20,8 @@ from engine.budget.gate import BudgetGate
 from engine.budget.ledger import Ledger
 from engine.bus import Event, EventBus
 from engine.chat.service import ChatService
+from engine.director.clock import StreamClock
+from engine.inputs.scenario_player import ScenarioError, ScenarioPlayer, list_scenarios
 from engine.memory.store import MemoryStore
 from engine.paths import DEFAULT_CONFIG, DEFAULT_PRICING, UI_DIST, data_dir
 from engine.personas.banter import Context
@@ -60,8 +62,12 @@ class Engine:
         self.gate = BudgetGate(self.ledger, self.config_mgr, self.bus)
         self.gateway = ProviderGateway(self.registry, self.pricing, self.gate, self.config_mgr, self.bus)
         self.cast = load_cast(PERSONAS_DIR)
-        self.chat = ChatService(self.bus, self.gateway, self.gate, self.sessions, self.cast, self.store)
+        self.clock = StreamClock()  # stream time: runs faster when a scenario plays faster
+        self.chat = ChatService(
+            self.bus, self.gateway, self.gate, self.sessions, self.cast, self.store, clock=self.clock
+        )
         self.chat.apply_config(cfg)
+        self.player = ScenarioPlayer(self.bus, self.clock)
         self.token = new_token()
         write_token_file(self.data_dir / "engine.token", self.token)
         self.policy = SecurityPolicy(
@@ -108,6 +114,18 @@ class Engine:
                 p.id: {"handle": p.handle, "color": p.color, "enabled": p.enabled, "activity": p.activity}
                 for p in self.cast
             },
+            "director": {
+                "activity": cfg.director.activity,
+                "language_mix": cfg.director.language_mix,
+                "roast_level": cfg.director.roast_level,
+                "pace_cap_per_min": self.chat.director.pace_cap(),
+                "busyness": round(self.chat.director.busyness(), 2),
+                "heat": round(self.chat.room.heat, 2),
+                "msgs_per_min": self.chat.room.msgs_per_min(),
+                "beats": self.chat.beats,
+                "last_moment": self.chat.director.moments[-1] if self.chat.director.moments else None,
+            },
+            "scenario": self.player.info(),
         }
 
     def cast_payload(self) -> list[dict[str, Any]]:
@@ -151,6 +169,7 @@ def create_app(
         log.info("engine ready in %.0f ms", (time.time() - engine.started_at) * 1000)
         yield
         ticker.cancel()
+        await engine.player.stop()
         await engine.bus.publish("engine.stopping")
         await engine.chat.drain()
         engine.sessions.end()
@@ -258,6 +277,50 @@ def create_app(
     @app.get("/api/chat")
     async def chat_recent(n: int = 50) -> list[dict[str, Any]]:
         return engine.chat.recent(min(max(n, 1), 500))
+
+    @app.get("/api/room")
+    async def room() -> dict[str, Any]:
+        """What the Director sees: room state, pacing, recent notes and key moments."""
+        return engine.chat.director.snapshot()
+
+    # -- scenario player (Phase 1 stand-in for mic + vision) ------------
+    @app.get("/api/scenarios")
+    async def scenarios() -> list[dict[str, Any]]:
+        return list_scenarios(engine.player.folder)
+
+    @app.get("/api/scenario")
+    async def scenario_state() -> dict[str, Any]:
+        return engine.player.info()
+
+    @app.post("/api/scenario/play")
+    async def scenario_play(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            speed = float(body.get("speed", 1.0))
+        except (TypeError, ValueError) as e:
+            raise HTTPException(422, "speed must be a number") from e
+        try:
+            return await engine.player.play(str(body.get("id", "")), speed)
+        except ScenarioError as e:
+            raise HTTPException(404, str(e)) from e
+
+    @app.post("/api/scenario/pause")
+    async def scenario_pause() -> dict[str, Any]:
+        return await engine.player.pause()
+
+    @app.post("/api/scenario/resume")
+    async def scenario_resume() -> dict[str, Any]:
+        return await engine.player.resume()
+
+    @app.post("/api/scenario/speed")
+    async def scenario_speed(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return await engine.player.set_speed(float(body.get("speed", 1.0)))
+        except (TypeError, ValueError) as e:
+            raise HTTPException(422, "speed must be a number") from e
+
+    @app.post("/api/scenario/stop")
+    async def scenario_stop() -> dict[str, Any]:
+        return await engine.player.stop()
 
     @app.get("/api/config")
     async def get_config() -> dict[str, Any]:

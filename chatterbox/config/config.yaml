@@ -37,6 +37,11 @@ director:
   roast_level: 60         # 0..100
   silence_nudge_minutes: 4
   time_scale: 1.0         # reply delay multiplier; 0 = instant (tests)
+  pace:                   # hard cap: audience messages per minute at each activity level
+    low: 4
+    medium: 8
+    high: 14
+  key_moments: true       # deaths, wins, crash streaks, wanted level 3+ get more voices and a later callback
 
 cast:                     # per-persona tweaks from the Cast screen; the voice bibles live in config/personas/
   overrides: {}           # e.g. ghost_of_tony: {enabled: false, activity: 0.4}

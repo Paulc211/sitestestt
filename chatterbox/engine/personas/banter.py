@@ -185,8 +185,14 @@ class BanterEngine:
         return out
 
     # -- bits ----------------------------------------------------------------
-    def start_bit(self, trigger: str = "silence") -> list[tuple[float, Pick]] | None:
-        """A scripted 2-3 persona exchange, as (delay_from_now, Pick) pairs. None if none is eligible."""
+    def start_bit(
+        self, trigger: str = "silence", max_steps: int | None = None
+    ) -> list[tuple[float, Pick]] | None:
+        """A scripted 2-3 persona exchange, as (delay_from_now, Pick) pairs. None if none is eligible.
+
+        max_steps lets the Director ask only for bits that fit under its pace cap, so a bit it
+        cannot afford is neither started nor burnt from its cooldown.
+        """
         now = self.clock()
         enabled = {p.id for p in self.cast.enabled()}
         eligible = [
@@ -195,6 +201,7 @@ class BanterEngine:
             if b.trigger == trigger
             and b.participants <= enabled
             and now - self.bit_last_used.get(b.id, 0) >= b.cooldown_min * 60
+            and (max_steps is None or len(b.steps) <= max_steps)
         ]
         if not eligible:
             return None

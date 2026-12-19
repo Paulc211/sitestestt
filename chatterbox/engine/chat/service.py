@@ -1,12 +1,13 @@
-"""M3 chat loop: personas answer through the BanterEngine, budgeted through the gateway.
+"""Chat loop: stimuli -> Director beats -> performed through the BanterEngine, budgeted through the gateway.
 
-speech.final -> classify trigger + context -> choose speakers (interest x activity x recency x chance)
-             -> for each: BanterEngine.pick -> [gateway call if the tier allows; mock echoes the line]
-             -> chat.message events (persona, colour, lang, trigger, source, cost), persisted.
+speech.final  -> classify trigger + context  -> Director.plan -> Beat
+scene.event   -> scene trigger               -> Director.plan -> Beat
+silence/ticks -> Director.plan_silence       -> Beat (nudge or bit); due callbacks
+Beat steps    -> BanterEngine.pick -> [gateway call if the tier allows; mock echoes the line]
+              -> chat.message events (persona, colour, lang, trigger, reply_to, source, cost), persisted,
+              -> room record -> Director.observe_chat (future: viewer-to-viewer replies)
 
-Also: callbacks scheduled off things the streamer said, a silence policy that nudges or starts a
-scripted bit, and a tick loop that fires both. The full Director (salience model, beats, pacing
-caps) arrives in M4; this module already holds the places it plugs into.
+The ChatService performs; the Director decides (engine/director/director.py).
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ import asyncio
 import logging
 import random
 import re
-import time
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -23,6 +23,9 @@ from typing import Any
 from engine.budget.gate import BudgetExceeded, BudgetGate
 from engine.budget.governor import paid_calls_allowed
 from engine.bus import Event, EventBus
+from engine.director.clock import StreamClock
+from engine.director.director import SCENE_TRIGGERS, Beat, Director, Stimulus
+from engine.director.room import RoomMessage, RoomState
 from engine.memory.store import MemoryStore
 from engine.personas.banter import BanterEngine, Context, Pick
 from engine.personas.model import Cast, Persona
@@ -33,24 +36,6 @@ from engine.settings.config import AppConfig
 
 log = logging.getLogger(__name__)
 
-# Rough salience per trigger until the Director's scoring lands in M4.
-SALIENCE = {
-    "crash": 0.8,
-    "death": 0.9,
-    "win": 0.8,
-    "hype": 0.9,
-    "question": 0.7,
-    "cop": 0.6,
-    "spanish": 0.6,
-    "story": 0.5,
-    "fail": 0.5,
-    "speech": 0.3,
-    "driving": 0.3,
-    "menu": 0.3,
-    "silence": 0.4,
-    "greeting": 0.7,
-}
-MAX_SPEAKERS = {"low": 1, "medium": 2, "high": 3}
 CARS = (
     "sultan",
     "elegy",
@@ -116,7 +101,6 @@ _RULES: list[tuple[str, tuple[str, ...]]] = [
             "lets go",
             "got it",
             "nailed",
-            "clean",
             "passed",
             "finally",
             "easy money",
@@ -129,6 +113,29 @@ _RULES: list[tuple[str, tuple[str, ...]]] = [
     ("driving", ("cruising", "drive", "driving", "drift", "top speed", "this car", "the car")),
     ("menu", ("menu", "loading", "garage", "store", "buying", "settings", "outfit")),
 ]
+
+
+_NEGATIONS = ("not", "never", "don't", "dont", "without", "didn't", "didnt", "won't", "wont", "no")
+
+
+def _mentions(low: str, word: str) -> bool:
+    """True if the word appears un-negated: "and not crash" or "won't hit the wall" do not count.
+
+    Looks at the three words before the match. "no way" is an intensifier, not a negation.
+    """
+    start = low.find(word)
+    while start != -1:
+        before = [b.strip(",.!?") for b in low[:start].split()[-3:]]
+        negated = False
+        for i, b in enumerate(before):
+            if b == "no" and i + 1 < len(before) and before[i + 1] == "way":
+                continue
+            if b in _NEGATIONS:
+                negated = True
+        if not negated:
+            return True
+        start = low.find(word, start + 1)
+    return False
 
 
 def classify(text: str) -> tuple[str, dict[str, Any]]:
@@ -147,7 +154,7 @@ def classify(text: str) -> tuple[str, dict[str, Any]]:
     if spanish_hits >= 2:
         return "spanish", extra
     for trig, words in _RULES:
-        if any(w in low for w in words):
+        if any(_mentions(low, w) for w in words):
             return trig, extra
     if "?" in low:
         return "question", extra
@@ -169,7 +176,7 @@ class ChatService:
         cast: Cast,
         store: MemoryStore,
         banter: BanterEngine | None = None,
-        clock: Callable[[], float] = time.time,
+        clock: StreamClock | None = None,
         seed: int | None = None,
     ) -> None:
         self.bus, self.gateway, self.gate, self.sessions, self.cast, self.store = (
@@ -180,20 +187,21 @@ class ChatService:
             cast,
             store,
         )
-        self.clock = clock
+        self.stream_clock = clock or StreamClock()
+        self.clock: Callable[[], float] = self.stream_clock.now
         self.rng = random.Random(seed)
-        self.banter = banter or BanterEngine(cast, clock=clock, rng=random.Random(seed))
+        self.banter = banter or BanterEngine(cast, clock=self.clock, rng=random.Random(seed))
+        self.room = RoomState(self.clock)
+        self.director = Director(
+            cast, self.banter, self.room, lambda: self.cfg.director, self.clock, random.Random(seed)
+        )
         self.tasks: set[asyncio.Task] = set()
         self.local_replies = 0
         self.provider_replies = 0
-        self.last_speech_ts = clock()
-        self.last_nudge_ts = 0.0
-        self.last_spoke: dict[str, float] = {}
-        self.crashes = 0
-        self.last_said: str | None = None
-        self.car: str | None = None
-        self.place: str | None = None
+        self.beats = 0
+        self.room.reset()
         bus.subscribe("speech.final", self.on_speech)
+        bus.subscribe("scene.event", self.on_scene)
         bus.subscribe("session.started", self._on_session)
 
     # -- wiring ---------------------------------------------------------
@@ -205,107 +213,161 @@ class ChatService:
         self.cast.apply_overrides({k: v.model_dump() for k, v in cfg.cast.overrides.items()})
 
     def _on_session(self, ev: Event) -> None:
-        self.crashes, self.last_said, self.car, self.place = 0, None, None, None
-        self.last_speech_ts = self.clock()
+        self.room.reset()
 
-    def on_speech(self, ev: Event) -> None:
-        task = asyncio.create_task(self.respond(ev))
+    def _spawn(self, coro: Any) -> None:
+        task = asyncio.create_task(coro)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
+    def on_speech(self, ev: Event) -> None:
+        self._spawn(self.respond(ev))
+
+    def on_scene(self, ev: Event) -> None:
+        self._spawn(self.respond_scene(ev))
+
     async def drain(self) -> None:
-        if self.tasks:
-            await asyncio.gather(*self.tasks, return_exceptions=True)
+        """Wait for every in-flight reply task (shutdown, tests, the headless runner).
+
+        gather() on a task that is already done completes without yielding (Python 3.13), and the
+        task's own done-callback that removes it from the set runs only on the next loop turn, so a
+        plain `while tasks: gather(tasks)` can spin forever. Wait only on pending tasks and yield
+        once when nothing is pending.
+        """
+        while self.tasks:
+            pending = [t for t in self.tasks if not t.done()]
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            else:
+                await asyncio.sleep(0)
 
     def context(self, minutes: int | None = None, other: str | None = None) -> Context:
+        r = self.room
         return Context(
             name=self.cfg.profile.nickname,
             game=self.cfg.profile.game,
-            car=self.car,
-            place=self.place,
-            crashes=self.crashes,
-            said=self.last_said,
+            car=r.car,
+            place=r.place,
+            crashes=r.crashes,
+            said=r.last_said,
             minutes=minutes,
             other=other,
         )
 
-    # -- who speaks -----------------------------------------------------
-    def choose_speakers(
-        self, trigger: str, exclude: set[str] | None = None, at_least_one: bool = False
-    ) -> list[Persona]:
-        """Who reacts. Interest x activity x recency x chance; big moments (or at_least_one) always get a speaker."""
-        cfg = self.cfg.director
-        sal = SALIENCE.get(trigger, 0.4)
-        now = self.clock()
-        scored: list[tuple[float, Persona]] = []
-        for p in self.cast.enabled():
-            if exclude and p.id in exclude:
-                continue
-            if sal * p.interest(trigger) < p.threshold * 0.4:
-                continue  # below this persona's reaction threshold (lurkers mostly stay quiet)
-            recency = 0.35 if now - self.last_spoke.get(p.id, 0) < 20 else 1.0
-            score = p.interest(trigger) * p.activity * recency * self.rng.uniform(0.6, 1.0)
-            scored.append((score, p))
-        scored.sort(key=lambda t: t[0], reverse=True)
-        k = MAX_SPEAKERS[cfg.activity]
-        out: list[Persona] = []
-        for score, p in scored[: k + 1]:
-            if len(out) >= k:
-                break
-            chance = min(1.0, score * (1.6 if sal >= 0.6 else 1.0))
-            if self.rng.random() < chance:
-                out.append(p)
-        if not out and scored and (sal >= 0.6 or at_least_one):
-            out.append(scored[0][1])  # a big moment always gets at least one reaction
-        return out
-
-    # -- the loop -------------------------------------------------------
+    # -- stimuli ----------------------------------------------------------
     async def respond(self, ev: Event) -> None:
+        """The streamer spoke (typed, scenario, or STT later)."""
         text = str(ev.data.get("text", ""))
         trigger, extra = classify(text)
-        self.last_speech_ts = self.clock()
+        r = self.room
+        r.streamer_last_speech_ts = self.clock()
         if extra.get("car"):
-            self.car = extra["car"]
+            r.car = extra["car"]
         if extra.get("place"):
-            self.place = extra["place"]
-        if trigger == "crash":
-            self.crashes += 1
+            r.place = extra["place"]
+        if trigger == "crash" and (not r.crash_ts or self.clock() - r.crash_ts[-1] > 15):
+            r.crashes += 1  # the same incident seen on screen and then talked about counts once
+            r.crash_ts.append(self.clock())
         if trigger in ("speech", "story", "question", "hype") and 12 <= len(text) <= 90:
-            self.last_said = text.strip().rstrip("?!.")
-        beat = uuid.uuid4().hex[:8]
-        speakers = self.choose_speakers(trigger)
-        delay = 0.0
-        for p in speakers:
-            delay += self.rng.uniform(0.8, 3.0) * self.cfg.director.time_scale
-            await self._speak(p, trigger, beat, text, delay)
-        # Sometimes someone brings it back up later.
-        if self.last_said and trigger in ("speech", "story", "question") and self.rng.random() < 0.25:
-            cands = [
-                p
-                for p in self.cast.enabled()
-                if p.interest("callback") >= 0.5 and p.id not in {s.id for s in speakers}
-            ]
-            if cands:
-                p = max(cands, key=lambda q: q.interest("callback") * self.rng.uniform(0.5, 1.0))
-                self.banter.schedule_callback(
-                    p,
-                    self.context(),
-                    delay_s=self.rng.uniform(20, 240) * max(self.cfg.director.time_scale, 0.001),
-                    roast_level=self.cfg.director.roast_level,
-                    language_mix=self.cfg.director.language_mix,
+            r.last_said = text.strip().rstrip("?!.")
+        await self.perform(self.director.plan(Stimulus("speech", trigger, text, extra)), text)
+
+    async def respond_scene(self, ev: Event) -> None:
+        """Something happened on screen. Today only the scripted scenario sends these; vision later."""
+        d = ev.data
+        kind = str(d.get("kind", ""))
+        r = self.room
+        if kind == "location" and d.get("place"):
+            r.place = str(d["place"])
+        if d.get("car"):
+            r.car = str(d["car"])
+        if kind == "wanted":
+            r.wanted_level = int(d.get("level") or 0)
+        if kind == "crash":
+            r.crashes += 1
+            r.crash_ts.append(self.clock())
+        r.scene = kind
+        trigger = SCENE_TRIGGERS.get(kind)
+        if trigger is None or (kind == "wanted" and r.wanted_level == 0):
+            return  # idle and "wanted cleared" set state but are not something to react to
+        await self.perform(self.director.plan(Stimulus("scene", trigger, "", dict(d))), "")
+
+    # -- performing a beat -------------------------------------------------
+    async def perform(self, beat: Beat | None, in_reply_to: str) -> None:
+        if beat is None:
+            return
+        self.beats += 1
+        if beat.note:
+            await self.bus.publish(
+                Event(
+                    type="director.note",
+                    data={"text": beat.note, "beat_id": beat.id, "kind": beat.kind},
+                    source="director",
                 )
+            )
+        if beat.key_moment and self.sessions.current_id:
+            self.store.connect().execute(
+                "INSERT INTO moments (session_id, ts, title, reaction_score, marked_by) VALUES (?,?,?,?,?)",
+                (
+                    self.sessions.current_id,
+                    self.clock(),
+                    beat.key_moment.title,
+                    beat.key_moment.score,
+                    "director",
+                ),
+            )
+        prev_id: int | None = None
+        for step in beat.steps:
+            p = self.cast.get(step.persona_id)
+            if not p.enabled:
+                self.director.pending -= 1
+                continue
+            if step.delay_s:
+                await self.stream_clock.sleep(step.delay_s)
+            other = None
+            if step.addressed_to and step.addressed_to != "streamer":
+                other = self.cast.get(step.addressed_to).handle
+            mid = await self._speak(
+                p,
+                step.trigger,
+                beat,
+                in_reply_to,
+                pick=step.pick,
+                other=other,
+                reply_to=prev_id if step.reply_to_previous else None,
+                addressed_to=step.addressed_to,
+            )
+            self.director.pending -= 1
+            if mid is not None:
+                prev_id = mid
+        if beat.callback_persona and self.room.last_said:
+            d = self.cfg.director
+            self.banter.schedule_callback(
+                self.cast.get(beat.callback_persona),
+                self.context(),
+                delay_s=beat.callback_delay_s,
+                roast_level=d.roast_level,
+                language_mix=d.language_mix,
+            )
 
     async def _speak(
-        self, p: Persona, trigger: str, beat: str, in_reply_to: str, delay: float, pick: Pick | None = None
-    ) -> None:
+        self,
+        p: Persona,
+        trigger: str,
+        beat: Beat,
+        in_reply_to: str,
+        pick: Pick | None = None,
+        other: str | None = None,
+        reply_to: int | None = None,
+        addressed_to: str | None = None,
+    ) -> int | None:
+        """Say one line as one persona. Returns the stored message id (None when nothing was said)."""
         d = self.cfg.director
         pick = pick or self.banter.pick(
-            p, trigger, self.context(), roast_level=d.roast_level, language_mix=d.language_mix
+            p, trigger, self.context(other=other), roast_level=d.roast_level, language_mix=d.language_mix
         )
         if pick is None:
-            return  # nothing fresh to say: silence is a valid answer
-        if delay:
-            await asyncio.sleep(delay)
+            return None  # nothing fresh to say: silence is a valid answer
         sid = self.sessions.current_id
         source, usd, reason = "banter", 0.0, None
         snap = self.gate.snapshot(sid)
@@ -313,7 +375,7 @@ class ChatService:
             try:
                 resp = await self.gateway.call(
                     Request(
-                        role="chat.default",
+                        role="chat.keymoment" if beat.key_moment else "chat.default",
                         prompt=in_reply_to,
                         system=f"You are {p.handle}.",
                         max_output_tokens=60,
@@ -335,22 +397,41 @@ class ChatService:
         else:
             self.provider_replies += 1
         now = self.clock()
-        self.last_spoke[p.id] = now
+        km = beat.key_moment.kind if beat.key_moment else None
+        mid: int | None = None
         if sid:
             con = self.store.connect()
-            con.execute(
-                "INSERT INTO chat_messages (session_id, ts, persona_id, text, language, trigger, beat_id, source, role) VALUES (?,?,?,?,?,?,?,?,?)",
-                (sid, now, p.id, text, pick.lang, trigger, beat, source, "chat.default"),
+            cur = con.execute(
+                "INSERT INTO chat_messages (session_id, ts, persona_id, text, language, trigger, beat_id, source, role, "
+                "reply_to, addressed_to, key_moment) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    sid,
+                    now,
+                    p.id,
+                    text,
+                    pick.lang,
+                    trigger,
+                    beat.id,
+                    source,
+                    "chat.default",
+                    reply_to,
+                    addressed_to,
+                    km,
+                ),
             )
+            mid = int(cur.lastrowid) if cur.lastrowid is not None else None
             con.execute(
                 "INSERT INTO persona_state (session_id, persona_id, last_spoke_at, messages) VALUES (?,?,?,1) "
                 "ON CONFLICT(session_id, persona_id) DO UPDATE SET last_spoke_at=excluded.last_spoke_at, messages=messages+1",
                 (sid, p.id, now),
             )
+        rm = RoomMessage(mid, now, p.id, text, trigger, beat.id, reply_to, addressed_to)
+        self.room.record(rm)
         await self.bus.publish(
             Event(
                 type="chat.message",
                 data={
+                    "id": mid,
                     "persona_id": p.id,
                     "handle": p.handle,
                     "name": p.name,
@@ -359,55 +440,56 @@ class ChatService:
                     "lang": pick.lang,
                     "trigger": trigger,
                     "kind": pick.kind,
+                    "heat": pick.heat,
                     "source": source,
                     "usd": round(usd, 6),
                     "reason": reason,
-                    "beat_id": beat,
+                    "beat_id": beat.id,
                     "in_reply_to": in_reply_to[:80],
+                    "reply_to": reply_to,
+                    "addressed_to": addressed_to,
+                    "addressed_handle": other,
+                    "key_moment": km,
                 },
                 source="chat",
             )
         )
+        # The message is itself a stimulus (future viewer-to-viewer replies plan from here).
+        follow = self.director.observe_chat(rm)
+        if follow is not None:
+            self._spawn(self.perform(follow, text))
+        return mid
 
     # -- time-driven: callbacks, silence policy, bits ---------------------
     async def tick(self) -> None:
-        d = self.cfg.director
         for pick in self.banter.due_callbacks():
             p = self.cast.get(pick.persona_id)
+            if self.director.pace_left() <= 0:
+                self.director.note("restraint: callback dropped, room at pace cap", persona=p.id)
+                continue
             if p.enabled:
-                await self._speak(p, "callback", uuid.uuid4().hex[:8], self.last_said or "", 0.0, pick=pick)
-        now = self.clock()
-        quiet_for = now - self.last_speech_ts
-        nudge_after = d.silence_nudge_minutes * 60
-        if quiet_for >= nudge_after and now - self.last_nudge_ts >= nudge_after:
-            self.last_nudge_ts = now
-            beat = uuid.uuid4().hex[:8]
-            bit = self.banter.start_bit("silence") if self.rng.random() < 0.35 else None
-            if bit:
-                for offset, pick in bit:
-                    p = self.cast.get(pick.persona_id)
-                    await self._speak(p, "bit", beat, "", offset * d.time_scale, pick=pick)
-            else:
-                # The nudge exists to break the silence, so it always finds one voice.
-                for p in self.choose_speakers("silence", at_least_one=True)[:1]:
-                    minutes = max(1, int(quiet_for // 60))
-                    pick = self.banter.pick(
-                        p,
-                        "silence",
-                        self.context(minutes=minutes),
-                        roast_level=d.roast_level,
-                        language_mix=d.language_mix,
-                    )
-                    if pick:
-                        await self._speak(p, "silence", beat, "", 0.0, pick=pick)
+                stim = Stimulus("callback", "callback", self.room.last_said or "")
+                beat = Beat(uuid.uuid4().hex[:8], "callback", stim, [])
+                self.director.pending += 1
+                await self._speak(
+                    p, "callback", beat, self.room.last_said or "", pick=pick, addressed_to="streamer"
+                )
+                self.director.pending -= 1
+        await self.perform(self.director.plan_silence(), "")
 
-    async def run_ticks(self, interval_s: float = 2.0) -> None:
+    def tick_interval(self) -> float:
+        """Real seconds between ticks: quick while the room is live, slow when nothing is going on."""
+        live = self.room.quiet_for() < 90 or self.banter.callbacks or self.director.pending
+        base = 1.0 if live else 6.0
+        return base / max(1.0, self.stream_clock.speed)
+
+    async def run_ticks(self) -> None:
         while True:
             try:
                 await self.tick()
             except Exception:
                 log.exception("chat tick failed")
-            await asyncio.sleep(interval_s)
+            await asyncio.sleep(self.tick_interval())
 
     # -- read side --------------------------------------------------------
     def recent(self, n: int = 50, session_id: str | None = None) -> list[dict[str, Any]]:
@@ -417,7 +499,8 @@ class ChatService:
         rows = (
             self.store.connect()
             .execute(
-                "SELECT ts, persona_id, text, language, trigger, beat_id, source FROM chat_messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
+                "SELECT id, ts, persona_id, text, language, trigger, beat_id, source, reply_to, addressed_to, key_moment "
+                "FROM chat_messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
                 (sid, n),
             )
             .fetchall()

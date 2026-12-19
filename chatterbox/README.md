@@ -7,14 +7,15 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 
 | Path | What |
 |---|---|
-| `engine/` | Python engine: event bus, config, SQLite store, spend ledger, provider gateway, personas and BanterEngine, chat service, FastAPI server, desktop entry point |
+| `engine/` | Python engine: event bus, config, SQLite store, spend ledger, provider gateway, personas and BanterEngine, Director, scenario player, chat service, FastAPI server, desktop entry point |
 | `ui/` | React + Vite + Tailwind desktop UI and OBS overlay (served by the engine) |
 | `config/config.yaml` | Role routing, budgets, Director defaults. Hot-reloaded. |
 | `config/pricing.yaml` | Per-model prices with verification status |
 | `config/personas/` | Voice bibles (`<id>.yaml`), line banks (`banks/<id>.yaml`) and bits (`bits.yaml`). Edit to change a persona. |
 | `tests/` | pytest suite (run before every milestone review) |
-| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` M1 report, `05` M2 report, `06` M3 report |
-| `tools/` | `cost_model.py`, `inspect_pc.ps1` |
+| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `07` milestone reports, `adr/` decisions |
+| `scenarios/` | Scripted sessions (speech + scene events) for the ScenarioPlayer |
+| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats) |
 | `mockup/` | Source of the UI mockup canvas |
 
 ## Quick start (development)
@@ -63,6 +64,23 @@ Cast API: `GET /api/cast`, `GET /api/cast/{id}`, `GET /api/cast/{id}/sample?trig
 `PUT /api/cast/{id}` (token) with `{"enabled": false}` or `{"activity": 0.5}`, `GET /api/chat`.
 See `docs/06-m3-report.md`.
 
+## Director and scenario
+
+The Director turns stimuli (speech, scene events, silence, a persona's message) into beats and
+keeps the room within a hard cap of messages per minute per activity level (`director.pace`).
+Key moments (death, win, crash streak, wanted level 3, comeback) get an extra voice and a
+`moments` row. Everything runs on a stream clock so a scenario can play at 20x with consistent
+timing. Press Play in the UI, or headless:
+
+```bash
+python -m tools.run_scenario --speed 20 --activity medium
+```
+
+Scene events in `scenarios/*.json` are scripted stand-ins for vision; nothing reads the screen in
+Phase 1. API: `GET /api/room`, `GET /api/scenarios`, `GET /api/scenario`,
+`POST /api/scenario/{play|pause|resume|speed|stop}` (token). Future audience-to-audience
+conversation: `docs/adr/0001-conversation-threads.md`.
+
 ## Local API security
 
 The engine listens on loopback only. Reads are open to local clients (the OBS overlay needs no
@@ -74,7 +92,7 @@ gateway. Running the Vite dev server? Add `http://localhost:5173` to `app.dev_or
 ## Resource footprint
 
 The engine is a single process on loopback that does nothing until an event arrives. Measured in M2
-(see `docs/05-m2-report.md`): idle CPU 0.13% of one core, 49 MB RSS. M3 added a 2 s chat tick
-loop: idle CPU 2% of one core, 55 MB RSS (`docs/06-m3-report.md` section 6); M4 makes the tick
-adaptive. Everything so far was run on Linux; the M2 report lists what still needs checking on
+(see `docs/05-m2-report.md`): idle CPU 0.13% of one core, 49 MB RSS. M3's 2 s chat tick raised
+idle CPU to 2%; M4's adaptive tick brought it back to 0.2% at 53 MB RSS (`docs/07-m4-report.md`
+section 5). Everything so far was run on Linux; the M2 report lists what still needs checking on
 Windows.

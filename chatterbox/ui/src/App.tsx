@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { connect, useEngine } from './app/ws'
 import Cast from './screens/Cast'
+import DirectorPanel from './screens/DirectorPanel'
 
 const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 
-// M2: the budgeted reply loop. Typed speech -> gateway (reserve/settle) -> chat message, with the
-// budget panel reading straight from the ledger. The Director, personas and overlay arrive in M3-M5.
+// Live screen: chat with persona colours and thread marks, engine events with Director notes,
+// Director controls, scenario player and the budget panel reading straight from the ledger.
 export default function App() {
   const { connected, authed, status, events, chat, send } = useEngine()
   const [text, setText] = useState('')
@@ -14,6 +15,12 @@ export default function App() {
   useEffect(() => {
     connect()
   }, [])
+
+  // Keep the newest message in view, like a real chat.
+  const chatEnd = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    chatEnd.current?.scrollIntoView({ block: 'end' })
+  }, [chat])
 
   const say = (e: React.FormEvent) => {
     e.preventDefault()
@@ -51,7 +58,7 @@ export default function App() {
           ))}
         </nav>
         <span className="flex-1" />
-        <span className="text-xs text-dim">M3 personas build</span>
+        <span className="text-xs text-dim">M4 director build</span>
       </header>
 
       {screen === 'cast' ? <Cast /> : (
@@ -61,10 +68,12 @@ export default function App() {
           <div className="flex-1 overflow-auto rounded-xl bg-surface border border-line p-3 flex flex-col gap-2" aria-live="polite">
             {chat.length === 0 && <div className="text-dim text-sm">Say something and the (mock) audience answers.</div>}
             {chat.map((m, i) => (
-              <div key={i} className="rounded-lg bg-raised border border-line px-3 py-2" style={{ borderLeftColor: m.color, borderLeftWidth: 3 }}>
-                <div className="flex items-center gap-2 text-xs">
+              <div key={i} className={`rounded-lg bg-raised border px-3 py-2 ${m.key_moment ? 'border-accent/60' : 'border-line'}`} style={{ borderLeftColor: m.color, borderLeftWidth: 3 }}>
+                <div className="flex items-center gap-2 text-xs flex-wrap">
                   <span className="font-semibold" style={{ color: m.color }}>{m.handle}</span>
-                  <span className="text-dim">{m.trigger}{m.lang !== 'en' ? ` · ${m.lang}` : ''}</span>
+                  {m.addressed_handle && <span className="text-muted">↳ @{m.addressed_handle}</span>}
+                  <span className="text-dim">{m.kind !== 'bank' ? m.kind : m.trigger}{m.lang !== 'en' ? ` · ${m.lang}` : ''}</span>
+                  {m.key_moment && <span className="px-1.5 rounded bg-accent/15 text-accent">★ {m.key_moment.replace('_', ' ')}</span>}
                   <span className={`px-1.5 rounded ${m.source.startsWith('llm') ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'}`}>
                     {m.source.startsWith('llm') ? `model · $${usd(m.usd, 6)}` : `banter · free${m.reason ? ` · ${m.reason}` : ''}`}
                   </span>
@@ -73,6 +82,7 @@ export default function App() {
                 <div className="text-sm mt-1">{m.text}</div>
               </div>
             ))}
+            <div ref={chatEnd} />
           </div>
           <form onSubmit={say} className="flex gap-2">
             <label htmlFor="say" className="sr-only">Say something to chat</label>
@@ -94,15 +104,16 @@ export default function App() {
             {events.map((ev, i) => (
               <div key={i} className="flex gap-3">
                 <span className="text-dim tabular-nums">{new Date(ev.ts * 1000).toLocaleTimeString()}</span>
-                <span className={ev.type.startsWith('speech') ? 'text-ok' : ev.type.startsWith('budget') ? 'text-warn' : ev.type.startsWith('provider') ? 'text-accent' : 'text-muted'}>{ev.type}</span>
-                <span className="text-muted truncate">{JSON.stringify(ev.data)}</span>
+                <span className={ev.type.startsWith('speech') || ev.type.startsWith('scene') ? 'text-ok' : ev.type.startsWith('budget') ? 'text-warn' : ev.type.startsWith('provider') || ev.type.startsWith('director') ? 'text-accent' : 'text-muted'}>{ev.type}</span>
+                <span className={`truncate ${ev.type === 'director.note' ? 'text-text' : 'text-muted'}`}>{ev.type === 'director.note' ? String(ev.data.text) : JSON.stringify(ev.data)}</span>
               </div>
             ))}
           </div>
         </section>
 
-        <aside className="flex flex-col gap-3 text-sm">
-          <h2 className="text-xs font-semibold tracking-widest text-dim">BUDGET · API SPEND</h2>
+        <aside className="flex flex-col gap-3 text-sm overflow-auto">
+          <DirectorPanel />
+          <h2 className="text-xs font-semibold tracking-widest text-dim mt-2">BUDGET · API SPEND</h2>
           <div className="rounded-xl bg-surface border border-line p-3 flex flex-col gap-2">
             <Meter label="This session" spent={b?.spent_session_usd} limit={b?.session_usd} pct={sessPct} />
             <Meter label="This month" spent={b?.spent_month_usd} limit={b?.monthly_usd} pct={monthPct} />
