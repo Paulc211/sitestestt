@@ -36,6 +36,14 @@ director:
   language_mix: 40        # 0 = English only, 100 = Spanish only
   roast_level: 60         # 0..100
   silence_nudge_minutes: 4
+  time_scale: 1.0         # reply delay multiplier; 0 = instant (tests)
+
+cast:                     # per-persona tweaks from the Cast screen; the voice bibles live in config/personas/
+  overrides: {}           # e.g. ghost_of_tony: {enabled: false, activity: 0.4}
+
+profile:
+  nickname: chief         # what chat calls you
+  game: GTA
 
 obs:
   mode: mock              # mock | websocket

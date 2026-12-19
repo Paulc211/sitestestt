@@ -1,0 +1,43 @@
+# Scripted bits: short exchanges the Director can start when nothing is happening.
+# Every participant must be enabled; a bit will not repeat within its cooldown.
+bits:
+  - id: tony_vs_deedee_fan
+    trigger: silence
+    cooldown_min: 180
+    steps:
+      - {persona: dee_dee, text: "tony you've been here every single night, just admit you're a fan", delay_s: 1.5}
+      - {persona: ghost_of_tony, text: "i'm here for research", delay_s: 4}
+      - {persona: dee_dee, text: "research into what", delay_s: 3}
+      - {persona: ghost_of_tony, text: "how one man can hit the same pole for a year", delay_s: 4}
+      - {persona: quiet_ray, text: "he's a fan.", delay_s: 6}
+  - id: profe_lecture
+    trigger: silence
+    cooldown_min: 150
+    steps:
+      - {persona: chuy_505, text: "profe Marcus, serious question, why can't he turn", delay_s: 2}
+      - {persona: gta_nerd_marcus, text: "Late braking shifts the weight off the front tyres right when he asks them to turn. Every time.", delay_s: 5}
+      - {persona: chuy_505, text: "ok so in Spanish: he's bad", delay_s: 4}
+      - {persona: gta_nerd_marcus, text: "That is a loss of nuance, but yes.", delay_s: 3}
+  - id: lore_check
+    trigger: silence
+    cooldown_min: 200
+    steps:
+      - {persona: nessa_og, text: "ok new people, quick lore check: which car did he crash first", delay_s: 2}
+      - {persona: dee_dee, text: "the one in the driveway. before he left the driveway.", delay_s: 4}
+      - {persona: nessa_og, text: "day one chat passes, everyone else take notes", delay_s: 3}
+      - {persona: quiet_ray, text: "it was a tuesday.", delay_s: 5}
+  - id: one_more
+    trigger: silence
+    cooldown_min: 120
+    steps:
+      - {persona: dee_dee, text: "he's about to say one more", delay_s: 2}
+      - {persona: nessa_og, text: "budget for six", delay_s: 3}
+      - {persona: ghost_of_tony, text: "it's never one. it's a number he says to feel better", delay_s: 4}
+  - id: cop_debate
+    trigger: silence
+    cooldown_min: 240
+    steps:
+      - {persona: chuy_505, text: "compa the cops in this city are out of control, I'm saying it", delay_s: 2}
+      - {persona: gta_nerd_marcus, text: "They respond to collisions. He provides collisions.", delay_s: 4}
+      - {persona: chuy_505, text: "ok so the cops are fine and he's the problem, got it", delay_s: 3}
+      - {persona: ghost_of_tony, text: "finally. growth", delay_s: 4}

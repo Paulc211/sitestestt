@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from engine.budget.ledger import Ledger
 from engine.memory.store import MemoryStore
-from tests.conftest import BASE, ROOT, auth_headers, recv_until, ws_connect
+from tests.conftest import BASE, ROOT, auth_headers, patch_config, recv_until, ws_connect
 
 _CRASH = """
 import os, sys
@@ -69,9 +69,10 @@ def test_spend_survives_restart_and_session_budget_resets(config_path, tmp_path,
     from engine.app import create_app
 
     monkeypatch.setenv("CHATTERBOX_DATA_DIR", str(tmp_path / "d"))
+    patch_config(config_path, {"director": {"activity": "low"}})  # one speaker per event: one ledger row
     with TestClient(create_app(config_path), base_url=BASE) as c:
         with ws_connect(c) as ws:
-            ws.send_json({"type": "say", "text": "first run"})
+            ws.send_json({"type": "say", "text": "crashed into the wall, first run"})
             recv_until(ws, "chat.message")
         before = c.get("/api/budget").json()
         assert before["spent_month_usd"] > 0 and before["spent_session_usd"] == before["spent_month_usd"]

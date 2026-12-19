@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { connect, useEngine } from './app/ws'
+import Cast from './screens/Cast'
 
 const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 
@@ -8,6 +9,7 @@ const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 export default function App() {
   const { connected, authed, status, events, chat, send } = useEngine()
   const [text, setText] = useState('')
+  const [screen, setScreen] = useState<'live' | 'cast'>('live')
 
   useEffect(() => {
     connect()
@@ -41,21 +43,30 @@ export default function App() {
             {status.network_guard && <span className="ml-2 text-ok">· network guard on</span>}
           </span>
         )}
+        <nav className="flex gap-1 ml-4" aria-label="screens">
+          {(['live', 'cast'] as const).map((s) => (
+            <button key={s} onClick={() => setScreen(s)} className={`text-xs px-3 py-1 rounded-full border ${screen === s ? 'border-accent text-accent' : 'border-line text-muted'}`} aria-current={screen === s ? 'page' : undefined}>
+              {s === 'live' ? 'Live' : 'Cast'}
+            </button>
+          ))}
+        </nav>
         <span className="flex-1" />
-        <span className="text-xs text-dim">M2 budget gate build</span>
+        <span className="text-xs text-dim">M3 personas build</span>
       </header>
 
+      {screen === 'cast' ? <Cast /> : (
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_1fr_320px] gap-4 p-5 min-h-0">
         <section className="flex flex-col gap-3 min-w-0">
           <h1 className="text-lg font-semibold">Chat</h1>
           <div className="flex-1 overflow-auto rounded-xl bg-surface border border-line p-3 flex flex-col gap-2" aria-live="polite">
             {chat.length === 0 && <div className="text-dim text-sm">Say something and the (mock) audience answers.</div>}
             {chat.map((m, i) => (
-              <div key={i} className="rounded-lg bg-raised border border-line px-3 py-2">
+              <div key={i} className="rounded-lg bg-raised border border-line px-3 py-2" style={{ borderLeftColor: m.color, borderLeftWidth: 3 }}>
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="font-semibold text-accent">{m.persona}</span>
-                  <span className={`px-1.5 rounded ${m.source === 'provider' ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'}`}>
-                    {m.source === 'provider' ? `model · $${usd(m.usd, 6)}` : `local · free${m.reason ? ` · ${m.reason}` : ''}`}
+                  <span className="font-semibold" style={{ color: m.color }}>{m.handle}</span>
+                  <span className="text-dim">{m.trigger}{m.lang !== 'en' ? ` · ${m.lang}` : ''}</span>
+                  <span className={`px-1.5 rounded ${m.source.startsWith('llm') ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'}`}>
+                    {m.source.startsWith('llm') ? `model · $${usd(m.usd, 6)}` : `banter · free${m.reason ? ` · ${m.reason}` : ''}`}
                   </span>
                   <span className="text-dim ml-auto tabular-nums">{new Date(m.ts * 1000).toLocaleTimeString()}</span>
                 </div>
@@ -126,6 +137,7 @@ export default function App() {
           </div>
         </aside>
       </main>
+      )}
     </div>
   )
 }

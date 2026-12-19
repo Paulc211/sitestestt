@@ -32,18 +32,18 @@ def test_websocket_say_produces_budgeted_reply_and_config_broadcast(client):
         ws.send_json({"type": "ping"})
         assert ws.receive_json()["type"] == "pong"
 
-        ws.send_json({"type": "say", "text": "bro did y'all see that"})
+        ws.send_json({"type": "say", "text": "bro I just crashed into the wall"})
         evs = {e["type"]: e for e in collect_until(ws, "chat.message")}
         ev = evs["speech.final"]
-        assert ev["data"]["text"] == "bro did y'all see that" and ev["source"] == "typed"
+        assert ev["data"]["text"] == "bro I just crashed into the wall" and ev["source"] == "typed"
         call = evs["provider.call"]
         assert call["data"]["status"] == "settled" and call["data"]["simulated"] is True
         msg = evs["chat.message"]
-        assert msg["data"]["source"] == "provider" and msg["data"]["text"]
+        assert msg["data"]["source"] == "llm:mock" and msg["data"]["text"] and msg["data"]["handle"]
 
         st = c.get("/api/status").json()
         assert st["budget"]["spent_session_usd"] > 0 and st["budget"]["spent_month_usd"] > 0
-        assert st["ledger_rows"] == 1 and c.get("/api/ledger").json()[0]["status"] == "settled"
+        assert st["ledger_rows"] >= 1 and c.get("/api/ledger").json()[0]["status"] == "settled"
 
         c.put("/api/config", json={"director": {"roast_level": 80}}, headers=auth_headers(c))
         ev = recv_until(ws, "config.changed")

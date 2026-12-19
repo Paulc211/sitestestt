@@ -22,6 +22,8 @@ from engine.bus import Event, EventBus
 from engine.chat.service import ChatService
 from engine.memory.store import MemoryStore
 from engine.paths import DEFAULT_CONFIG, DEFAULT_PRICING, UI_DIST, data_dir
+from engine.personas.banter import Context
+from engine.personas.model import PERSONAS_DIR, TRIGGERS, load_cast
 from engine.providers.gateway import ProviderGateway
 from engine.providers.pricing import PricingTable
 from engine.providers.registry import ProviderRegistry
@@ -57,7 +59,9 @@ class Engine:
         self.registry = ProviderRegistry()
         self.gate = BudgetGate(self.ledger, self.config_mgr, self.bus)
         self.gateway = ProviderGateway(self.registry, self.pricing, self.gate, self.config_mgr, self.bus)
-        self.chat = ChatService(self.bus, self.gateway, self.gate, self.sessions)
+        self.cast = load_cast(PERSONAS_DIR)
+        self.chat = ChatService(self.bus, self.gateway, self.gate, self.sessions, self.cast, self.store)
+        self.chat.apply_config(cfg)
         self.token = new_token()
         write_token_file(self.data_dir / "engine.token", self.token)
         self.policy = SecurityPolicy(
@@ -71,6 +75,7 @@ class Engine:
     # -- config -------------------------------------------------------
     def _on_config_change(self, old: Any, new: Any, patch: dict[str, Any]) -> None:
         self.pricing.allow_unverified = new.budget.allow_unverified_pricing
+        self.chat.apply_config(new)
         if self.bus._loop is not None:
             self.bus.publish_threadsafe("config.changed", patch=patch)
 
@@ -99,7 +104,20 @@ class Engine:
                 "provider_replies": self.chat.provider_replies,
                 "local_replies": self.chat.local_replies,
             },
+            "cast": {
+                p.id: {"handle": p.handle, "color": p.color, "enabled": p.enabled, "activity": p.activity}
+                for p in self.cast
+            },
         }
+
+    def cast_payload(self) -> list[dict[str, Any]]:
+        stats = self.chat.persona_stats()
+        out = []
+        for p in self.cast:
+            d = p.public()
+            d["session"] = stats.get(p.id, {"last_spoke_at": None, "messages": 0})
+            out.append(d)
+        return out
 
     # -- websocket fan-out -------------------------------------------
     async def broadcast(self, payload: dict[str, Any]) -> None:
@@ -128,9 +146,11 @@ def create_app(
         engine.bus.subscribe("*", lambda ev: engine.broadcast(ev.to_json()))
         engine.recovered = engine.gate.recover()
         engine.sessions.start(engine.config_mgr.config.model_dump(mode="json"))
+        ticker = asyncio.create_task(engine.chat.run_ticks())
         await engine.bus.publish("engine.started", version=__version__, session=engine.sessions.current_id)
         log.info("engine ready in %.0f ms", (time.time() - engine.started_at) * 1000)
         yield
+        ticker.cancel()
         await engine.bus.publish("engine.stopping")
         await engine.chat.drain()
         engine.sessions.end()
@@ -179,6 +199,65 @@ def create_app(
     async def new_session(body: dict[str, Any] | None = None) -> dict[str, Any]:
         engine.sessions.start(engine.config_mgr.config.model_dump(mode="json"), game=(body or {}).get("game"))
         return engine.sessions.info()
+
+    # -- cast ------------------------------------------------------------
+    @app.get("/api/cast")
+    async def cast() -> list[dict[str, Any]]:
+        return engine.cast_payload()
+
+    @app.get("/api/cast/triggers")
+    async def cast_triggers() -> list[str]:
+        return list(TRIGGERS)
+
+    @app.get("/api/cast/{pid}")
+    async def cast_one(pid: str, bank: bool = False) -> dict[str, Any]:
+        if pid not in engine.cast.personas:
+            raise HTTPException(404, "no such persona")
+        p = engine.cast.get(pid)
+        d = p.public()
+        d["session"] = engine.chat.persona_stats().get(pid, {"last_spoke_at": None, "messages": 0})
+        if bank:
+            d["bank"] = [ln.model_dump() for ln in p.bank]
+        return d
+
+    @app.get("/api/cast/{pid}/sample")
+    async def cast_sample(pid: str, trigger: str = "crash", n: int = 5) -> dict[str, Any]:
+        if pid not in engine.cast.personas:
+            raise HTTPException(404, "no such persona")
+        if trigger not in TRIGGERS:
+            raise HTTPException(422, f"unknown trigger; one of {', '.join(TRIGGERS)}")
+        cfg = engine.config_mgr.config
+        ctx = Context(
+            name=cfg.profile.nickname,
+            game=cfg.profile.game,
+            car="Sultan",
+            place="Vinewood",
+            crashes=3,
+            said="I'm actually cracked at this",
+            minutes=4,
+            other="Chuy_505",
+        )
+        lines = engine.chat.banter.sample(engine.cast.get(pid), trigger, min(max(n, 1), 20), ctx)
+        return {"persona_id": pid, "trigger": trigger, "lines": lines}
+
+    @app.put("/api/cast/{pid}")
+    async def cast_update(pid: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Mute/unmute or set activity. Persisted as a config override; the voice bible itself is untouched."""
+        if pid not in engine.cast.personas:
+            raise HTTPException(404, "no such persona")
+        patch = {k: body[k] for k in ("enabled", "activity") if k in body}
+        if not patch:
+            raise HTTPException(422, "nothing to change: send enabled and/or activity")
+        try:
+            engine.config_mgr.update({"cast": {"overrides": {pid: patch}}})
+        except ValidationError as e:
+            raise HTTPException(status_code=422, detail=json.loads(e.json())) from e
+        await engine.bus.publish("cast.changed", persona_id=pid, **patch)
+        return engine.cast.get(pid).public()
+
+    @app.get("/api/chat")
+    async def chat_recent(n: int = 50) -> list[dict[str, Any]]:
+        return engine.chat.recent(min(max(n, 1), 500))
 
     @app.get("/api/config")
     async def get_config() -> dict[str, Any]:

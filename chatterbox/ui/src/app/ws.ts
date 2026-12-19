@@ -32,7 +32,7 @@ export type Status = {
   recovered_reservations: number
   chat: { provider_replies: number; local_replies: number }
 }
-export type ChatMessage = { persona: string; text: string; source: 'provider' | 'local'; usd: number; reason: string | null; ts: number }
+export type ChatMessage = { persona_id: string; handle: string; name: string; color: string; text: string; lang: string; trigger: string; kind: string; source: string; usd: number; reason: string | null; ts: number }
 
 type State = {
   connected: boolean
@@ -106,7 +106,7 @@ export function connect() {
     }
     useEngine.setState((s) => ({ events: [...s.events.slice(-199), ev] }))
     // Anything that moves money or changes config: pull a fresh snapshot.
-    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.')) {
+    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type === 'cast.changed') {
       void refreshStatus()
     }
   }

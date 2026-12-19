@@ -7,12 +7,13 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 
 | Path | What |
 |---|---|
-| `engine/` | Python engine: event bus, config, SQLite store, spend ledger, FastAPI server, desktop entry point |
+| `engine/` | Python engine: event bus, config, SQLite store, spend ledger, provider gateway, personas and BanterEngine, chat service, FastAPI server, desktop entry point |
 | `ui/` | React + Vite + Tailwind desktop UI and OBS overlay (served by the engine) |
 | `config/config.yaml` | Role routing, budgets, Director defaults. Hot-reloaded. |
 | `config/pricing.yaml` | Per-model prices with verification status |
+| `config/personas/` | Voice bibles (`<id>.yaml`), line banks (`banks/<id>.yaml`) and bits (`bits.yaml`). Edit to change a persona. |
 | `tests/` | pytest suite (run before every milestone review) |
-| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` M1 report, `05` M2 report |
+| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` M1 report, `05` M2 report, `06` M3 report |
 | `tools/` | `cost_model.py`, `inspect_pc.ps1` |
 | `mockup/` | Source of the UI mockup canvas |
 
@@ -52,6 +53,16 @@ call whose outcome is unknown (timeout, crash) stays counted until reconciled. S
 `docs/05-m2-report.md` section 1. When the budget is exhausted the audience keeps talking from a
 free local line bank.
 
+## Personas
+
+Each audience member is a voice bible plus a line bank under `config/personas/`. The BanterEngine
+picks lines per trigger, fills slots, honours the roast and language sliders and never repeats a
+line within 45 minutes or anything similar within 30. Mute and activity changes from the Cast
+screen are saved as `cast.overrides` in the user's config copy; the bible files are never written.
+Cast API: `GET /api/cast`, `GET /api/cast/{id}`, `GET /api/cast/{id}/sample?trigger=crash`,
+`PUT /api/cast/{id}` (token) with `{"enabled": false}` or `{"activity": 0.5}`, `GET /api/chat`.
+See `docs/06-m3-report.md`.
+
 ## Local API security
 
 The engine listens on loopback only. Reads are open to local clients (the OBS overlay needs no
@@ -63,5 +74,7 @@ gateway. Running the Vite dev server? Add `http://localhost:5173` to `app.dev_or
 ## Resource footprint
 
 The engine is a single process on loopback that does nothing until an event arrives. Measured in M2
-(see `docs/05-m2-report.md`): idle CPU 0.13% of one core, 49 MB RSS. Everything so far was run on
-Linux; the report lists what still needs checking on Windows.
+(see `docs/05-m2-report.md`): idle CPU 0.13% of one core, 49 MB RSS. M3 added a 2 s chat tick
+loop: idle CPU 2% of one core, 55 MB RSS (`docs/06-m3-report.md` section 6); M4 makes the tick
+adaptive. Everything so far was run on Linux; the M2 report lists what still needs checking on
+Windows.

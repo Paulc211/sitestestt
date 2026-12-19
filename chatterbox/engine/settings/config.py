@@ -67,6 +67,22 @@ class DirectorSection(BaseModel):
     language_mix: int = Field(40, ge=0, le=100)
     roast_level: int = Field(60, ge=0, le=100)
     silence_nudge_minutes: float = Field(4, ge=0.5, le=60)
+    # Reply delays are scaled by this. 1.0 = human-feeling pauses, 0 = instant (tests, fast scenario runs).
+    time_scale: float = Field(1.0, ge=0.0, le=10.0)
+
+
+class CastOverride(BaseModel):
+    enabled: bool | None = None
+    activity: float | None = Field(None, ge=0.0, le=1.0)
+
+
+class CastSection(BaseModel):
+    overrides: dict[str, CastOverride] = Field(default_factory=dict)
+
+
+class ProfileSection(BaseModel):
+    nickname: str = Field("chief", min_length=1, max_length=24, description="what chat calls the streamer")
+    game: str = Field("GTA", min_length=1, max_length=40)
 
 
 class OBSSection(BaseModel):
@@ -86,6 +102,8 @@ class AppConfig(BaseModel):
     roles: dict[str, RoleRoute]
     routing: RoutingSection = Field(default_factory=RoutingSection)
     director: DirectorSection = Field(default_factory=DirectorSection)
+    cast: CastSection = Field(default_factory=CastSection)
+    profile: ProfileSection = Field(default_factory=ProfileSection)
     obs: OBSSection = Field(default_factory=OBSSection)
     overlay: OverlaySection = Field(default_factory=OverlaySection)
 
@@ -176,7 +194,12 @@ class ConfigManager:
         return new
 
     def save(self) -> None:
-        text = yaml.safe_dump(self._config.model_dump(mode="json"), sort_keys=False, allow_unicode=True)
+        data = self._config.model_dump(mode="json")
+        # Cast overrides: keep only what the user actually set, so the file stays readable.
+        data["cast"]["overrides"] = {
+            pid: {k: v for k, v in o.items() if v is not None} for pid, o in data["cast"]["overrides"].items()
+        }
+        text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
         tmp = self.path.with_suffix(".yaml.tmp")
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(self.path)  # atomic on the same filesystem

@@ -27,6 +27,7 @@ def config_path(tmp_path, monkeypatch):
     monkeypatch.setenv("CHATTERBOX_DATA_DIR", str(tmp_path / "data"))
     dst = tmp_path / "config.yaml"
     shutil.copy(ROOT / "config" / "config.yaml", dst)
+    patch_config(dst, {"director": {"time_scale": 0.0}})  # instant replies; pacing is tested in M4
     return dst
 
 

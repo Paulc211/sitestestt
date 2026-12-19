@@ -54,7 +54,9 @@ class MockChatProvider:
             raise self.fail_next.pop(0)
         if self.latency_s:
             await asyncio.sleep(self.latency_s)
-        text = self.rng.choice(_LINES)
+        # The chat service pre-picks a persona line from the BanterEngine and passes it along, so the
+        # budgeted path says exactly what the free path would. A real adapter ignores this option.
+        text = str(req.options.get("mock_text") or self.rng.choice(_LINES))
         if req.role == "vision":
             text = "scene: driving, city, night. mood: chaotic."
         elif req.role == "stt":
