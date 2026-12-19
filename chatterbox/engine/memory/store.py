@@ -1,0 +1,58 @@
+"""SQLite access. One connection per thread via a small factory; schema applied idempotently."""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from pathlib import Path
+
+SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+
+EXPECTED_TABLES = {
+    "sessions",
+    "transcript_segments",
+    "chat_messages",
+    "events",
+    "facts",
+    "jokes",
+    "moments",
+    "relationships",
+    "persona_state",
+    "spend_ledger",
+    "settings_log",
+    "transcript_fts",
+    "chat_fts",
+}
+
+
+class MemoryStore:
+    def __init__(self, path: Path | str) -> None:
+        self.path = Path(path)
+        self._local = threading.local()
+        with self.connect() as con:
+            con.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+    def connect(self) -> sqlite3.Connection:
+        con = getattr(self._local, "con", None)
+        if con is None:
+            con = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+            con.row_factory = sqlite3.Row
+            con.execute("PRAGMA foreign_keys = ON")
+            con.execute("PRAGMA busy_timeout = 3000")
+            self._local.con = con
+        return con
+
+    def tables(self) -> set[str]:
+        rows = (
+            self.connect().execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')").fetchall()
+        )
+        return {r["name"] for r in rows}
+
+    def missing_tables(self) -> set[str]:
+        return EXPECTED_TABLES - self.tables()
+
+    def close(self) -> None:
+        con = getattr(self._local, "con", None)
+        if con is not None:
+            con.close()
+            self._local.con = None

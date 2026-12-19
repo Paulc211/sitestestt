@@ -1,0 +1,21 @@
+# Per-model prices, USD per million tokens unless noted. Used by the ledger to turn
+# usage into dollars. A model with verified: false cannot be routed to unless
+# budget.allow_unverified_pricing is true. Mock models carry the price of the real
+# model they stand in for, so simulated costs preview real ones.
+models:
+  mock-haiku:   {provider: mock, stands_in_for: claude-haiku-5-5,  input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125, image_tokens_800x450: 460, verified: true, verified_on: 2026-12-19, source: simulated}
+  mock-sonnet:  {provider: mock, stands_in_for: claude-sonnet-5-5, input: 2.00, output: 10.0, cache_read: 0.10, cache_write: 2.50,  image_tokens_800x450: 480, verified: true, verified_on: 2026-12-19, source: simulated}
+  mock-vision:  {provider: mock, stands_in_for: claude-haiku-5-5,  input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125, image_tokens_800x450: 460, verified: true, verified_on: 2026-12-19, source: simulated}
+  mock-stt:     {provider: mock, stands_in_for: local-faster-whisper, per_audio_minute: 0.0, verified: true, verified_on: 2026-12-19, source: simulated}
+  claude-haiku-5-5:  {provider: anthropic, input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125, image_tokens_800x450: 460, verified: true, verified_on: 2026-12-19, source: https://platform.claude.com/docs/en/about-claude/pricing}
+  claude-sonnet-5-5: {provider: anthropic, input: 2.00, output: 10.0, cache_read: 0.10, cache_write: 2.50,  image_tokens_800x450: 480, verified: true, verified_on: 2026-12-19, source: https://platform.claude.com/docs/en/about-claude/pricing}
+  claude-opus-5-5:   {provider: anthropic, input: 4.00, output: 20.0, cache_read: 0.20, cache_write: 5.00,  image_tokens_800x450: 480, verified: true, verified_on: 2026-12-19, source: https://platform.claude.com/docs/en/about-claude/pricing}
+  gpt-5.4-mini:  {provider: openai, input: 0.75, output: 4.50, cache_read: 0.075, cache_write: 0.75, image_tokens_800x450: 500, verified: true, verified_on: 2026-12-19, source: https://developers.openai.com/api/docs/pricing}
+  gpt-5.4-nano:  {provider: openai, input: 0.20, output: 1.25, cache_read: 0.02,  cache_write: 0.20, image_tokens_800x450: 500, verified: true, verified_on: 2026-12-19, source: https://developers.openai.com/api/docs/pricing}
+  gpt-transcribe: {provider: openai, per_audio_minute: 0.0045, verified: true, verified_on: 2026-12-19, source: https://developers.openai.com/api/docs/pricing}
+  gemini-3.5-flash-lite: {provider: google, input: 0.30, output: 2.50, cache_read: 0.03, cache_write: 0.30, image_tokens_800x450: 500, verified: true, verified_on: 2026-12-19, source: https://aistudio.google.com/docs/pricing}
+  deepgram-nova-3-multilingual: {provider: deepgram, per_audio_minute: 0.0092, verified: true, verified_on: 2026-12-19, source: https://deepgram.com/pricing}
+  groq-llama-3.3-70b: {provider: groq, input: 0.59, output: 0.79, cache_read: 0.59, cache_write: 0.59, verified: false, verified_on: null, source: third-party trackers}
+  local-faster-whisper: {provider: local, per_audio_minute: 0.0, verified: true, verified_on: 2026-12-19, source: local}
+tools:
+  anthropic_web_search_per_call: 0.010

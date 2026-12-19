@@ -9,7 +9,7 @@ All numbers come from `tools/cost_model.py`. Change an assumption there and reru
 
 ## 1. The short answer
 
-- **The proposed default (H) costs about $0.38 per hour of play.** That is ~$11/month at 1 h/day, ~$23 at 2 h/day, ~$46 at 4 h/day. Worst case (activity slider on high, 4 h/day) is ~$75/month, and the spending caps below stop it before it gets there.
+- **The proposed default (H) costs about $0.35 per hour of play in API spend** (plus about $0.02/h of electricity, reported separately). That is ~$11/month at 1 h/day, ~$21 at 2 h/day, ~$42 at 4 h/day. Worst case (activity slider on high, 4 h/day) is ~$72/month, and the spending caps below stop it before it gets there.
 - **Chat generation is the only line that matters.** Speech-to-text goes to zero with local Whisper. Vision on Haiku is 2 cents an hour. Memory is pennies. Everything else is noise.
 - **The model you pick for chat sets the bill.** Running every chat message through Sonnet 5.5 is ~$0.89/hour, which turns a 4 h/day habit into $130/month. Running them through Haiku 5.5 is ~$0.05/hour but personalities get flatter. Routing 80% of beats to Haiku and the 20% that matter (big moments, persona-to-persona exchanges, direct questions to chat) to Sonnet keeps most of the quality at a quarter of the price. That split is a config value, not code, so we can tune it after listening to real sessions.
 - **Fully local is possible but not recommended while gaming**: a local LLM and vision model compete with GTA for the GPU. Keep local for speech-to-text, voice activity detection, salience scoring, memory storage and retrieval, and all analytics math.
@@ -78,55 +78,61 @@ Speech: you talk ~58% of the time (≈35 min/h). Voice-activity gating means chu
 
 ## Per hour of play, medium activity
 
-| Architecture | Speech-to-text | LLM chat | Vision | Memory + coaching | Other | Total / hour |
-|---|---|---|---|---|---|---|
-| A. Full API | $0.55 | $0.89 | $0.02 | $0.16 | $0.01 | **$1.62** |
-| B. Hybrid, Sonnet chat | $0.00 | $0.89 | $0.02 | $0.16 | $0.03 | **$1.09** |
-| C. Hybrid economy | $0.00 | $0.05 | $0.02 | $0.00 | $0.03 | **$0.10** |
-| H. Mixed (proposed default) | $0.00 | $0.25 | $0.02 | $0.08 | $0.03 | **$0.38** |
-| D. Fully local | $0.00 | $0.00 | $0.00 | $0.00 | $0.03 | **$0.03** |
-| E. Premium | $0.00 | $1.77 | $0.02 | $0.16 | $0.03 | **$1.98** |
-| F. OpenAI hybrid | $0.16 | $0.39 | $0.04 | $0.03 | $0.01 | **$0.63** |
-| G. Google hybrid | $0.00 | $0.18 | $0.07 | $0.03 | $0.03 | **$0.31** |
+API spend only. Electricity for local processing is shown in its own column and is not part of any budget.
 
-## Monthly totals (30 days), medium activity
+| Architecture | Speech-to-text | LLM chat | Vision | Memory + coaching | Web search | **AI operating cost / hour** | Electricity / hour (separate) |
+|---|---|---|---|---|---|---|---|
+| A. Full API | $0.55 | $0.89 | $0.02 | $0.16 | $0.01 | **$1.62** | $0.00 |
+| B. Hybrid, Sonnet chat | $0.00 | $0.89 | $0.02 | $0.16 | $0.01 | **$1.07** | $0.02 |
+| C. Hybrid economy | $0.00 | $0.05 | $0.02 | $0.00 | $0.01 | **$0.08** | $0.02 |
+| H. Mixed (proposed default) | $0.00 | $0.25 | $0.02 | $0.08 | $0.01 | **$0.36** | $0.02 |
+| D. Fully local | $0.00 | $0.00 | $0.00 | $0.00 | $0.01 | **$0.01** | $0.02 |
+| E. Premium | $0.00 | $1.77 | $0.02 | $0.16 | $0.01 | **$1.96** | $0.02 |
+| F. OpenAI hybrid | $0.16 | $0.39 | $0.04 | $0.03 | $0.01 | **$0.63** | $0.00 |
+| G. Google hybrid | $0.00 | $0.18 | $0.07 | $0.03 | $0.01 | **$0.29** | $0.02 |
 
-| Architecture | 1 h/day (30 h) | 2 h/day (60 h) | 4 h/day (120 h) |
-|---|---|---|---|
-| A. Full API | $48.69 | $97.39 | $194.78 |
-| B. Hybrid, Sonnet chat | $32.73 | $65.47 | $130.94 |
-| C. Hybrid economy | $3.05 | $6.10 | $12.21 |
-| H. Mixed (proposed default) | $11.41 | $22.82 | $45.64 |
-| D. Fully local | $0.90 | $1.80 | $3.60 |
-| E. Premium | $59.28 | $118.57 | $237.14 |
-| F. OpenAI hybrid | $18.94 | $37.87 | $75.75 |
-| G. Google hybrid | $9.21 | $18.42 | $36.84 |
+## Monthly AI operating cost (30 days), medium activity
 
-## Sensitivity to the activity slider (monthly, 2 h/day)
+API spend only, excluding electricity.
+
+| Architecture | 1 h/day (30 h) | 2 h/day (60 h) | 4 h/day (120 h) | Electricity at 4 h/day (separate) |
+|---|---|---|---|---|
+| A. Full API | $48.69 | $97.39 | $194.78 | $0.00 |
+| B. Hybrid, Sonnet chat | $32.13 | $64.27 | $128.54 | $2.40 |
+| C. Hybrid economy | $2.45 | $4.91 | $9.81 | $2.40 |
+| H. Mixed (proposed default) | $10.81 | $21.62 | $43.24 | $2.40 |
+| D. Fully local | $0.30 | $0.60 | $1.20 | $2.40 |
+| E. Premium | $58.68 | $117.37 | $234.74 | $2.40 |
+| F. OpenAI hybrid | $18.94 | $37.87 | $75.75 | $0.00 |
+| G. Google hybrid | $8.61 | $17.22 | $34.44 | $2.40 |
+
+## Sensitivity to the activity slider (monthly AI operating cost, 2 h/day)
 
 | Architecture | Low | Medium | High |
 |---|---|---|---|
 | A. Full API | $70.94 | $97.39 | $150.08 |
-| B. Hybrid, Sonnet chat | $39.02 | $65.47 | $118.16 |
-| C. Hybrid economy | $3.43 | $6.10 | $11.24 |
-| H. Mixed (proposed default) | $15.39 | $22.82 | $37.46 |
-| D. Fully local | $1.20 | $1.80 | $3.00 |
-| E. Premium | $66.92 | $118.57 | $221.66 |
+| B. Hybrid, Sonnet chat | $37.82 | $64.27 | $116.96 |
+| C. Hybrid economy | $2.23 | $4.91 | $10.04 |
+| H. Mixed (proposed default) | $14.19 | $21.62 | $36.26 |
+| D. Fully local | $0.00 | $0.60 | $1.80 |
+| E. Premium | $65.72 | $117.37 | $220.46 |
 | F. OpenAI hybrid | $24.46 | $37.87 | $64.21 |
-| G. Google hybrid | $10.14 | $18.42 | $34.14 |
+| G. Google hybrid | $8.94 | $17.22 | $32.94 |
 
-## Worst case: high activity, 4 h/day
+## Worst case: high activity, 4 h/day (API spend only)
 
-| Architecture | Monthly |
+| Architecture | Monthly AI operating cost |
 |---|---|
 | A. Full API | $300.16 |
-| B. Hybrid, Sonnet chat | $236.32 |
-| C. Hybrid economy | $22.48 |
-| H. Mixed (proposed default) | $74.93 |
-| D. Fully local | $6.00 |
-| E. Premium | $443.32 |
+| B. Hybrid, Sonnet chat | $233.92 |
+| C. Hybrid economy | $20.08 |
+| H. Mixed (proposed default) | $72.53 |
+| D. Fully local | $3.60 |
+| E. Premium | $440.92 |
 | F. OpenAI hybrid | $128.41 |
-| G. Google hybrid | $68.27 |
+| G. Google hybrid | $65.87 |
+
+**Electricity is reported separately.** The app's ledger, budgets and governor count API/provider spend only. Electricity for local processing (about $0.02 per hour, or $2.40 a month at 4 h/day) is an estimate shown in its own column and in the app's cost view under "not an API cost".
 
 **Reading the tables.** Architectures A, B and E are what you would get by naively "using the good model for everything": $50–$240/month. C, D, G and H are all under $50/month even at 4 h/day medium activity. The difference between C ($0.10/h) and H ($0.38/h) is paying for Sonnet on the 20% of moments where a flat joke actually hurts, plus Sonnet rather than Haiku for the once-per-session memory and coaching passes, where writing quality is visible.
 

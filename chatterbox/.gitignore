@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+ui/node_modules/
+ui/dist/
+data/
+*.db
+*.db-wal
+*.db-shm
+*.egg-info/

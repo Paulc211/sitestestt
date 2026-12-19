@@ -1,0 +1,41 @@
+# CHATTERBOX configuration. Edited by the Settings screen or by hand; hot-reloaded.
+# Phase 1: every AI role runs on the mock provider. No keys, no paid calls.
+
+app:
+  host: 127.0.0.1
+  port: 8711
+  data_dir: null          # null = %LOCALAPPDATA%\CHATTERBOX on Windows, ~/.chatterbox elsewhere
+
+budget:                   # API/provider spend only. Electricity is never counted here.
+  monthly_usd: 25.00
+  session_usd: 2.00
+  soft_threshold: 0.80    # governor + UI warning
+  reset_day: 1            # day of month the monthly total resets
+  governor: auto          # auto | manual
+  allow_unverified_pricing: false
+
+roles:
+  chat.default:   {provider: mock, model: mock-haiku,   options: {effort: low}}
+  chat.keymoment: {provider: mock, model: mock-sonnet,  options: {effort: low}}
+  vision:         {provider: mock, model: mock-vision,  options: {effort: low}}
+  memory:         {provider: mock, model: mock-sonnet}
+  coaching:       {provider: mock, model: mock-sonnet}
+  stt:            {provider: mock, model: mock-stt}
+
+routing:
+  keymoment_share: 0.20
+
+director:
+  activity: medium        # low | medium | high
+  language_mix: 40        # 0 = English only, 100 = Spanish only
+  roast_level: 60         # 0..100
+  silence_nudge_minutes: 4
+
+obs:
+  mode: mock              # mock | websocket
+  host: 127.0.0.1
+  port: 4455
+
+overlay:
+  style: cards            # cards | compact
+  show_label: true        # "Simulated audience" label

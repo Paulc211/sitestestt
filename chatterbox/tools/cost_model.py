@@ -113,9 +113,13 @@ def hour(arch, activity):
         "llm": persona_cost(a["persona"], w["persona_calls"]),
         "vision": vision_cost(a["vision"], w["vision_calls"]),
         "memory": memory_cost(a["memory"]),
-        "other": w["web"] * WEB_SEARCH_PER_CALL + (ELECTRICITY_PER_HOUR if "local" in a["stt"] or "local" in str(a["persona"]) else 0.0),
+        "web": w["web"] * WEB_SEARCH_PER_CALL,
     }
-    parts["total"] = sum(parts.values())
+    # API/provider spend only: what the app's budget gate and ledger track.
+    parts["api_total"] = sum(parts.values())
+    # Electricity is NOT an API cost and is reported separately, never in the ledger.
+    parts["electricity"] = ELECTRICITY_PER_HOUR if ("local" in a["stt"] or "local" in str(a["persona"])) else 0.0
+    parts["total"] = parts["api_total"] + parts["electricity"]
     return parts
 
 def fmt(x): return f"${x:,.2f}"
@@ -134,28 +138,30 @@ if __name__ == "__main__":
         print(f"| Memory + coaching, per session hour | {m} | 0 / {MEMORY_INPUT_PER_HR + COACH_INPUT_PER_HR} / {MEMORY_OUTPUT_PER_HR + COACH_OUTPUT_PER_HR} | ${memory_cost(m):.4f} | 1 |")
     print()
     print("## Per hour of play, medium activity\n")
-    print("| Architecture | Speech-to-text | LLM chat | Vision | Memory + coaching | Other | Total / hour |")
-    print("|---|---|---|---|---|---|---|")
+    print("API spend only. Electricity for local processing is shown in its own column and is not part of any budget.\n")
+    print("| Architecture | Speech-to-text | LLM chat | Vision | Memory + coaching | Web search | **AI operating cost / hour** | Electricity / hour (separate) |")
+    print("|---|---|---|---|---|---|---|---|")
     for name in ARCH:
         h = hour(name, "medium")
-        print(f"| {name} | {fmt(h['stt'])} | {fmt(h['llm'])} | {fmt(h['vision'])} | {fmt(h['memory'])} | {fmt(h['other'])} | **{fmt(h['total'])}** |")
+        print(f"| {name} | {fmt(h['stt'])} | {fmt(h['llm'])} | {fmt(h['vision'])} | {fmt(h['memory'])} | {fmt(h['web'])} | **{fmt(h['api_total'])}** | {fmt(h['electricity'])} |")
 
-    print("\n## Monthly totals (30 days), medium activity\n")
-    print("| Architecture | 1 h/day (30 h) | 2 h/day (60 h) | 4 h/day (120 h) |")
-    print("|---|---|---|---|")
+    print("\n## Monthly AI operating cost (30 days), medium activity\n")
+    print("API spend only, excluding electricity.\n")
+    print("| Architecture | 1 h/day (30 h) | 2 h/day (60 h) | 4 h/day (120 h) | Electricity at 4 h/day (separate) |")
+    print("|---|---|---|---|---|")
     for name in ARCH:
-        t = hour(name, "medium")["total"]
-        print(f"| {name} | {fmt(t*30)} | {fmt(t*60)} | {fmt(t*120)} |")
+        h = hour(name, "medium"); t = h["api_total"]
+        print(f"| {name} | {fmt(t*30)} | {fmt(t*60)} | {fmt(t*120)} | {fmt(h['electricity']*120)} |")
 
-    print("\n## Sensitivity to the activity slider (monthly, 2 h/day)\n")
+    print("\n## Sensitivity to the activity slider (monthly AI operating cost, 2 h/day)\n")
     print("| Architecture | Low | Medium | High |")
     print("|---|---|---|---|")
     for name in ARCH:
-        row = [fmt(hour(name, lvl)["total"] * 60) for lvl in ("low", "medium", "high")]
+        row = [fmt(hour(name, lvl)["api_total"] * 60) for lvl in ("low", "medium", "high")]
         print(f"| {name} | {row[0]} | {row[1]} | {row[2]} |")
 
-    print("\n## Worst case: high activity, 4 h/day\n")
-    print("| Architecture | Monthly |")
+    print("\n## Worst case: high activity, 4 h/day (API spend only)\n")
+    print("| Architecture | Monthly AI operating cost |")
     print("|---|---|")
     for name in ARCH:
-        print(f"| {name} | {fmt(hour(name, 'high')['total'] * 120)} |")
+        print(f"| {name} | {fmt(hour(name, 'high')['api_total'] * 120)} |")
