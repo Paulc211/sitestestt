@@ -37,7 +37,20 @@ Verified today against the **official Anthropic pricing page** (`platform.claude
 
 Two details from the official page that affect us: Haiku 5.5 prompt length counts cache reads too, so our ~11K-token prompts stay far under the 100K threshold; and US-only inference (`inference_geo`) adds a 1.1× multiplier, so we leave it on global routing.
 
-**Not verifiable from this session:** openai.com, ai.google.dev and deepgram.com are blocked by this session's network policy. Their figures in doc 02 come from recent third-party trackers and are marked **unverified**. Since the proposed default uses only Anthropic plus local Whisper, nothing unverified is on the path to a real call. The app enforces this: `pricing.yaml` carries `verified_on` and `source` per model, and the registry refuses to route a role to a model whose price entry is unverified unless you set `allow_unverified_pricing: true`. When a real key is first added (Phase 2), the app calls the provider's free model-list endpoint once to confirm the model ID exists before it is selectable.
+Also verified today against the **official OpenAI** (`developers.openai.com/api/docs/pricing`), **Google** (`aistudio.google.com/docs/pricing`) and **Deepgram** (`deepgram.com/pricing`) pages, all matching doc 02 and `cost_model.py`:
+
+| Model / service | Official price | Status |
+|---|---|---|
+| `gpt-5.4-mini` | $0.75 in / $4.50 out / $0.075 cached | Verified |
+| `gpt-5.4-nano` | $0.20 in / $1.25 out / $0.02 cached | Verified |
+| `gpt-transcribe` | $0.0045 per audio minute | Verified |
+| `whisper-1` | $0.006 per audio minute | Verified |
+| `gemini-3.5-flash-lite` | $0.30 in / $2.50 out / $0.03 cached (+$1 per MTok-hour cache storage) | Verified |
+| `gemini-3.8-flash` | $0.75 / $3.75 through 2026-12-31, then $1.50 / $7.50 | Verified |
+| Deepgram Nova-3 multilingual streaming | $0.0058/min promo (was $0.0092), Growth $0.0050 | Verified |
+| Groq Llama 3.3 70B | $0.59 / $0.79 | **Unverified** (host not reachable); not used in any proposed configuration |
+
+The app enforces verification status in code: `pricing.yaml` carries `verified_on` and `source` per model, and the registry refuses to route a role to a model whose price entry is unverified unless you set `allow_unverified_pricing: true`. When a real key is first added (Phase 2), the app calls the provider's free model-list endpoint once to confirm the model ID exists before it is selectable.
 
 ### A3. The monthly limit is enforced, not displayed
 
@@ -226,5 +239,5 @@ Engine: `fastapi`, `uvicorn`, `pydantic`, `pyyaml`, `pywebview`, `pystray`, `key
 1. **Repo:** I recommend a new `chatterbox` repository; this static-sites repo is the wrong home for an application. Say the word and I will create it (or keep going under `chatterbox/` here).
 2. **PC report** still needed before Phase 2 (local Whisper sizing). Not needed for Phase 1.
 3. **Default budgets:** $25/month, $2/session, governor auto. Mock mode uses the same defaults with simulated dollars.
-4. **Unverified vendor prices** stay flagged until you allow those hosts for a verification pass or we read them together on your machine; nothing routes to them before then.
+4. **Groq** stays flagged unverified; nothing routes to it. All other vendor prices were verified on 2026-12-19 and carry that date in `pricing.yaml`.
 5. **Start order:** M1 → M2 first, because the budget gate and gateway shape every later module.

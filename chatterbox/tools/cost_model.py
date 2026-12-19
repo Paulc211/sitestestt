@@ -10,6 +10,8 @@ in December 2026 (see docs/02-cost-analysis.md for sources).
 
 # ---------------------------------------------------------------- prices
 # LLM prices: USD per million tokens.
+# Verified 2026-12-19 against official pricing pages (Anthropic, OpenAI, Google,
+# Deepgram). Groq is unverified (third-party trackers only).
 # in = fresh input, out = output (includes thinking tokens), cr = cache read,
 # cw = cache write (5-minute TTL). img = how many tokens an 800x450 frame costs.
 LLM = {

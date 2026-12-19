@@ -18,7 +18,7 @@ All numbers come from `tools/cost_model.py`. Change an assumption there and reru
 
 ## 2. Published prices used (USD, December 2026)
 
-Prices are list prices from provider pages and recent third-party trackers. I could not open the provider pricing pages directly from this session, so **verify these on the official pages before the first real call** (links in section 9). Where a source showed a promotional and a regular rate, the model uses the regular rate.
+**Verification (2026-12-19):** Anthropic, OpenAI, Google and Deepgram prices below were checked against the official pricing pages (`platform.claude.com/docs/en/about-claude/pricing`, `developers.openai.com/api/docs/pricing`, `aistudio.google.com/docs/pricing`, `deepgram.com/pricing`) and match the figures used in `cost_model.py`. Groq's page was not reachable from this session and its row stays **unverified**; it is not used by any proposed configuration. Where a provider shows a promotional and a regular rate, the model uses the regular rate.
 
 | Service | Model | Price | Notes |
 |---|---|---|---|
@@ -30,10 +30,10 @@ Prices are list prices from provider pages and recent third-party trackers. I co
 | OpenAI | GPT-5.4 nano | $0.20 in / $1.25 out | |
 | OpenAI | gpt-transcribe | $0.0045 per audio minute | Chunked, billed on audio sent. |
 | OpenAI | whisper-1 | $0.006 per audio minute | Reported shutting down Feb 2027. |
-| Google | Gemini 3.5 Flash-Lite | $0.30 in / $2.50 out | |
+| Google | Gemini 3.5 Flash-Lite | $0.30 in / $2.50 out; cache read $0.03 plus $1/MTok-hour cache storage | Cache storage fee makes long-lived prefixes cost extra on Google. |
 | Google | Gemini 3.8 Flash | $0.75 in / $3.75 out, reported rising to $1.50 / $7.50 on 2027-01-01 | Price increase announced. |
-| Groq | Llama 3.3 70B | $0.59 in / $0.79 out | Text only; no caching discount. |
-| Deepgram | Nova-3 multilingual streaming | $0.0092 per minute regular (~$0.55/h); $0.0058 promo (~$0.35/h) | Streaming bills the whole open connection. |
+| Groq | Llama 3.3 70B | $0.59 in / $0.79 out | **Unverified** (third-party trackers). Text only; no caching discount. |
+| Deepgram | Nova-3 multilingual streaming | $0.0092 per minute regular (~$0.55/h); $0.0058 current promo (~$0.35/h), Growth plan $0.0050 | Streaming bills the whole open connection. $200 free credit on sign-up (not used in Phase 1). |
 | Local | faster-whisper, silero-vad, SQLite, Ollama | $0 API; ~$0.02/h electricity | Uses your GPU/CPU. |
 
 Image tokens: an 800×450 frame costs roughly 460–500 input tokens on every vendor's current tokenizer. We never send full 1080p/1440p frames.
