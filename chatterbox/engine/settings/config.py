@@ -91,14 +91,27 @@ class ProfileSection(BaseModel):
 
 
 class OBSSection(BaseModel):
-    mode: Literal["mock", "websocket"] = "mock"
+    mode: Literal["mock", "websocket"] = "mock"  # websocket is Phase 2; in Phase 1 it falls back to mock
     host: str = "127.0.0.1"
     port: int = Field(4455, ge=1, le=65535)
+    # Ask OBS to save the replay buffer when the Director finds a key moment at least this strong.
+    auto_clip_key_moments: bool = True
+    auto_clip_min_score: float = Field(0.85, ge=0.0, le=1.0)
 
 
 class OverlaySection(BaseModel):
     style: Literal["cards", "compact"] = "cards"
     show_label: bool = True
+    max_messages: int = Field(8, ge=1, le=30)
+    message_ttl_s: float = Field(30, ge=3, le=600)  # a message fades out after this long
+    font_scale: float = Field(1.0, ge=0.5, le=3.0)
+    position: Literal["bottom-left", "bottom-right", "top-left", "top-right"] = "bottom-left"
+
+
+class SessionSection(BaseModel):
+    # Start a live session when the engine starts (if none is left open to recover). Off by default:
+    # the streamer presses Start. Tests turn it on.
+    auto_start: bool = False
 
 
 class AppConfig(BaseModel):
@@ -111,6 +124,7 @@ class AppConfig(BaseModel):
     profile: ProfileSection = Field(default_factory=ProfileSection)
     obs: OBSSection = Field(default_factory=OBSSection)
     overlay: OverlaySection = Field(default_factory=OverlaySection)
+    session: SessionSection = Field(default_factory=SessionSection)
 
     @field_validator("roles")
     @classmethod

@@ -199,10 +199,14 @@ class ChatService:
         self.local_replies = 0
         self.provider_replies = 0
         self.beats = 0
+        self.on_key_moment: Callable[[Any, int | None], Any] | None = (
+            None  # set by the Engine (OBS clip hook)
+        )
         self.room.reset()
         bus.subscribe("speech.final", self.on_speech)
         bus.subscribe("scene.event", self.on_scene)
         bus.subscribe("session.started", self._on_session)
+        bus.subscribe("session.resumed", self._on_resume)
 
     # -- wiring ---------------------------------------------------------
     @property
@@ -215,16 +219,21 @@ class ChatService:
     def _on_session(self, ev: Event) -> None:
         self.room.reset()
 
+    def _on_resume(self, ev: Event) -> None:
+        self.room.streamer_last_speech_ts = self.clock()  # the quiet timer starts over after a pause
+
     def _spawn(self, coro: Any) -> None:
         task = asyncio.create_task(coro)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
     def on_speech(self, ev: Event) -> None:
-        self._spawn(self.respond(ev))
+        if self.sessions.live:  # paused or no session: the room is off air
+            self._spawn(self.respond(ev))
 
     def on_scene(self, ev: Event) -> None:
-        self._spawn(self.respond_scene(ev))
+        if self.sessions.live:
+            self._spawn(self.respond_scene(ev))
 
     async def drain(self) -> None:
         """Wait for every in-flight reply task (shutdown, tests, the headless runner).
@@ -306,7 +315,7 @@ class ChatService:
                 )
             )
         if beat.key_moment and self.sessions.current_id:
-            self.store.connect().execute(
+            cur = self.store.connect().execute(
                 "INSERT INTO moments (session_id, ts, title, reaction_score, marked_by) VALUES (?,?,?,?,?)",
                 (
                     self.sessions.current_id,
@@ -316,6 +325,8 @@ class ChatService:
                     "director",
                 ),
             )
+            if self.on_key_moment is not None:
+                await self.on_key_moment(beat.key_moment, int(cur.lastrowid) if cur.lastrowid else None)
         prev_id: int | None = None
         for step in beat.steps:
             p = self.cast.get(step.persona_id)
@@ -462,6 +473,8 @@ class ChatService:
 
     # -- time-driven: callbacks, silence policy, bits ---------------------
     async def tick(self) -> None:
+        if not self.sessions.live:
+            return
         for pick in self.banter.due_callbacks():
             p = self.cast.get(pick.persona_id)
             if self.director.pace_left() <= 0:

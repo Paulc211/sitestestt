@@ -65,7 +65,9 @@ def test_crash_during_request_then_restart(config_path, tmp_path, monkeypatch):
         )
 
 
-def test_spend_survives_restart_and_session_budget_resets(config_path, tmp_path, monkeypatch):
+def test_spend_survives_restart_and_session_is_recovered(config_path, tmp_path, monkeypatch):
+    """A restart brings the open session back, paused, with its spend; ending it and starting
+    another resets the per-session budget while the month keeps counting."""
     from engine.app import create_app
 
     monkeypatch.setenv("CHATTERBOX_DATA_DIR", str(tmp_path / "d"))
@@ -78,7 +80,17 @@ def test_spend_survives_restart_and_session_budget_resets(config_path, tmp_path,
         assert before["spent_month_usd"] > 0 and before["spent_session_usd"] == before["spent_month_usd"]
 
     with TestClient(create_app(config_path), base_url=BASE) as c:
+        st = c.get("/api/status").json()
+        assert st["session"]["state"] == "paused" and st["session"]["recovered"] is True
         after = c.get("/api/budget").json()
         assert after["spent_month_usd"] == pytest.approx(before["spent_month_usd"])
-        assert after["spent_session_usd"] == 0.0 and after["unknown_rows"] == 0
-        assert c.get("/api/status").json()["recovered_reservations"] == 0
+        assert after["spent_session_usd"] == pytest.approx(
+            before["spent_session_usd"]
+        )  # same session, same spend
+        assert after["unknown_rows"] == 0 and st["recovered_reservations"] == 0
+        c.post("/api/session/end", headers=auth_headers(c))
+        c.post("/api/session/start", headers=auth_headers(c))
+        fresh = c.get("/api/budget").json()
+        assert fresh["spent_session_usd"] == 0.0 and fresh["spent_month_usd"] == pytest.approx(
+            before["spent_month_usd"]
+        )

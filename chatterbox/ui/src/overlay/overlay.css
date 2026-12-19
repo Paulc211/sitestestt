@@ -1,0 +1,41 @@
+/* OBS Browser Source page. Everything here must stay transparent except the message cards. */
+:root {
+  --font: Inter, "Segoe UI", system-ui, sans-serif;
+  --scale: 1;
+}
+html, body { margin: 0; height: 100%; background: transparent !important; overflow: hidden; }
+body.overlay { font-family: var(--font); color: #f2f3f7; }
+#overlay {
+  position: fixed; display: flex; flex-direction: column; gap: calc(6px * var(--scale));
+  max-width: min(92vw, calc(520px * var(--scale))); padding: calc(12px * var(--scale));
+  box-sizing: border-box;
+}
+#overlay.bottom-left { left: 0; bottom: 0; justify-content: flex-end; }
+#overlay.bottom-right { right: 0; bottom: 0; justify-content: flex-end; align-items: flex-end; }
+#overlay.top-left { left: 0; top: 0; }
+#overlay.top-right { right: 0; top: 0; align-items: flex-end; }
+
+.msg {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: calc(7px * var(--scale)) calc(11px * var(--scale));
+  border-radius: calc(10px * var(--scale));
+  background: rgba(13, 15, 20, 0.82); border-left: 3px solid var(--c, #9aa3b5);
+  font-size: calc(17px * var(--scale)); line-height: 1.25;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  animation: in 220ms ease-out; opacity: 1; transition: opacity 600ms ease;
+  max-width: 100%; word-wrap: break-word;
+}
+.msg.fading { opacity: 0; }
+.msg .who { display: flex; gap: 8px; align-items: baseline; font-size: calc(13px * var(--scale)); }
+.msg .handle { color: var(--c); font-weight: 700; }
+.msg .to { color: #9aa3b5; }
+.msg .tag { color: #ffc43d; font-weight: 600; }
+.msg.key { border-left-width: 5px; box-shadow: 0 0 0 1px rgba(255, 107, 74, 0.5), 0 0 18px rgba(255, 107, 74, 0.35); }
+.msg.compact { flex-direction: row; gap: 8px; padding: calc(4px * var(--scale)) calc(9px * var(--scale)); }
+.msg.compact .who { font-size: inherit; }
+.label {
+  align-self: flex-start; font-size: calc(11px * var(--scale)); letter-spacing: 0.08em; text-transform: uppercase;
+  color: rgba(242, 243, 247, 0.65); background: rgba(13, 15, 20, 0.6); padding: 2px 8px; border-radius: 999px;
+}
+#overlay.bottom-right .label, #overlay.top-right .label { align-self: flex-end; }
+@keyframes in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }

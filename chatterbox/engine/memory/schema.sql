@@ -8,7 +8,13 @@ CREATE TABLE IF NOT EXISTS sessions (
   game TEXT,
   scene TEXT,
   notes TEXT,
-  config_snapshot TEXT            -- JSON of the config at session start
+  config_snapshot TEXT,           -- JSON of the config at session start
+  state TEXT,                     -- live | paused | ended
+  title TEXT,
+  paused_at REAL,                 -- set while paused
+  paused_s REAL DEFAULT 0,        -- total paused time, excluded from the session's duration
+  ended_reason TEXT,              -- user | replaced | engine stopped | ...
+  summary TEXT                    -- JSON written at end: messages, moments, spend, duration
 );
 
 CREATE TABLE IF NOT EXISTS transcript_segments (

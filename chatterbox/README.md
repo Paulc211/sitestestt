@@ -8,12 +8,12 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 | Path | What |
 |---|---|
 | `engine/` | Python engine: event bus, config, SQLite store, spend ledger, provider gateway, personas and BanterEngine, Director, scenario player, chat service, FastAPI server, desktop entry point |
-| `ui/` | React + Vite + Tailwind desktop UI and OBS overlay (served by the engine) |
+| `ui/` | React + Vite + Tailwind desktop UI, plus the plain-TS OBS overlay page (both served by the engine) |
 | `config/config.yaml` | Role routing, budgets, Director defaults. Hot-reloaded. |
 | `config/pricing.yaml` | Per-model prices with verification status |
 | `config/personas/` | Voice bibles (`<id>.yaml`), line banks (`banks/<id>.yaml`) and bits (`bits.yaml`). Edit to change a persona. |
 | `tests/` | pytest suite (run before every milestone review) |
-| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `07` milestone reports, `adr/` decisions |
+| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `08` milestone reports, `adr/` decisions, `obs-setup.md` |
 | `scenarios/` | Scripted sessions (speech + scene events) for the ScenarioPlayer |
 | `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats) |
 | `mockup/` | Source of the UI mockup canvas |
@@ -80,6 +80,15 @@ Scene events in `scenarios/*.json` are scripted stand-ins for vision; nothing re
 Phase 1. API: `GET /api/room`, `GET /api/scenarios`, `GET /api/scenario`,
 `POST /api/scenario/{play|pause|resume|speed|stop}` (token). Future audience-to-audience
 conversation: `docs/adr/0001-conversation-threads.md`.
+
+## Sessions and the OBS overlay
+
+The app starts off air. Press **Start session** (or Play on a scenario) to go live; Pause puts the
+room off air; End writes a summary. Closing the engine pauses the session and the next launch
+recovers it with the same log and spend. Add `http://127.0.0.1:8711/overlay` as an OBS Browser
+Source (transparent, read-only); see `docs/obs-setup.md`. **Mark clip** and strong key moments
+write a moment and ask the OBS client to save the replay buffer. In Phase 1 that client is a mock:
+the request is logged and nothing is saved, and the UI says so.
 
 ## Local API security
 

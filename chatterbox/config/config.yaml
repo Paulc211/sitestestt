@@ -51,10 +51,19 @@ profile:
   game: GTA
 
 obs:
-  mode: mock              # mock | websocket
+  mode: mock              # mock | websocket. Phase 1 has only the mock: replay-save requests are logged, nothing is saved.
   host: 127.0.0.1
   port: 4455
+  auto_clip_key_moments: true   # request a replay save on strong key moments (comeback, crash streak)
+  auto_clip_min_score: 0.85
 
-overlay:
+overlay:                  # http://127.0.0.1:8711/overlay as an OBS Browser Source
   style: cards            # cards | compact
-  show_label: true        # "Simulated audience" label
+  show_label: true        # small "simulated audience" label
+  max_messages: 8
+  message_ttl_s: 30       # messages fade after this many seconds
+  font_scale: 1.0
+  position: bottom-left   # bottom-left | bottom-right | top-left | top-right
+
+session:
+  auto_start: false       # true = go live when the engine starts; false = press Start in the app

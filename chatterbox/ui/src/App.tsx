@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { connect, useEngine } from './app/ws'
 import Cast from './screens/Cast'
 import DirectorPanel from './screens/DirectorPanel'
+import SessionBar from './screens/SessionBar'
+import Sessions from './screens/Sessions'
 
 const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 
@@ -10,16 +12,17 @@ const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 export default function App() {
   const { connected, authed, status, events, chat, send } = useEngine()
   const [text, setText] = useState('')
-  const [screen, setScreen] = useState<'live' | 'cast'>('live')
+  const [screen, setScreen] = useState<'live' | 'cast' | 'sessions'>('live')
 
   useEffect(() => {
     connect()
   }, [])
 
-  // Keep the newest message in view, like a real chat.
-  const chatEnd = useRef<HTMLDivElement | null>(null)
+  // Keep the newest message in view, like a real chat (scroll the column only, never the page).
+  const chatBox = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
-    chatEnd.current?.scrollIntoView({ block: 'end' })
+    const el = chatBox.current
+    if (el) el.scrollTop = el.scrollHeight
   }, [chat])
 
   const say = (e: React.FormEvent) => {
@@ -51,21 +54,22 @@ export default function App() {
           </span>
         )}
         <nav className="flex gap-1 ml-4" aria-label="screens">
-          {(['live', 'cast'] as const).map((s) => (
+          {(['live', 'cast', 'sessions'] as const).map((s) => (
             <button key={s} onClick={() => setScreen(s)} className={`text-xs px-3 py-1 rounded-full border ${screen === s ? 'border-accent text-accent' : 'border-line text-muted'}`} aria-current={screen === s ? 'page' : undefined}>
-              {s === 'live' ? 'Live' : 'Cast'}
+              {s === 'live' ? 'Live' : s === 'cast' ? 'Cast' : 'Sessions'}
             </button>
           ))}
         </nav>
         <span className="flex-1" />
-        <span className="text-xs text-dim">M4 director build</span>
+        <SessionBar />
+        <span className="text-xs text-dim ml-3">M5 overlay build</span>
       </header>
 
-      {screen === 'cast' ? <Cast /> : (
+      {screen === 'cast' ? <Cast /> : screen === 'sessions' ? <Sessions /> : (
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_1fr_320px] gap-4 p-5 min-h-0">
         <section className="flex flex-col gap-3 min-w-0">
           <h1 className="text-lg font-semibold">Chat</h1>
-          <div className="flex-1 overflow-auto rounded-xl bg-surface border border-line p-3 flex flex-col gap-2" aria-live="polite">
+          <div ref={chatBox} className="flex-1 overflow-auto rounded-xl bg-surface border border-line p-3 flex flex-col gap-2" aria-live="polite">
             {chat.length === 0 && <div className="text-dim text-sm">Say something and the (mock) audience answers.</div>}
             {chat.map((m, i) => (
               <div key={i} className={`rounded-lg bg-raised border px-3 py-2 ${m.key_moment ? 'border-accent/60' : 'border-line'}`} style={{ borderLeftColor: m.color, borderLeftWidth: 3 }}>
@@ -82,7 +86,6 @@ export default function App() {
                 <div className="text-sm mt-1">{m.text}</div>
               </div>
             ))}
-            <div ref={chatEnd} />
           </div>
           <form onSubmit={say} className="flex gap-2">
             <label htmlFor="say" className="sr-only">Say something to chat</label>
@@ -104,7 +107,7 @@ export default function App() {
             {events.map((ev, i) => (
               <div key={i} className="flex gap-3">
                 <span className="text-dim tabular-nums">{new Date(ev.ts * 1000).toLocaleTimeString()}</span>
-                <span className={ev.type.startsWith('speech') || ev.type.startsWith('scene') ? 'text-ok' : ev.type.startsWith('budget') ? 'text-warn' : ev.type.startsWith('provider') || ev.type.startsWith('director') ? 'text-accent' : 'text-muted'}>{ev.type}</span>
+                <span className={ev.type.startsWith('speech') || ev.type.startsWith('scene') ? 'text-ok' : ev.type.startsWith('budget') || ev.type.startsWith('clip') ? 'text-warn' : ev.type.startsWith('provider') || ev.type.startsWith('director') || ev.type.startsWith('session') ? 'text-accent' : 'text-muted'}>{ev.type}</span>
                 <span className={`truncate ${ev.type === 'director.note' ? 'text-text' : 'text-muted'}`}>{ev.type === 'director.note' ? String(ev.data.text) : JSON.stringify(ev.data)}</span>
               </div>
             ))}
@@ -135,6 +138,18 @@ export default function App() {
           <div className="rounded-xl bg-surface border border-line p-3 flex flex-col gap-1">
             <div className="flex justify-between"><span className="text-muted">Local processing</span><span className="tabular-nums">~${usd(status?.electricity.est_usd_per_hour)}/h</span></div>
             <div className="text-xs text-dim">Not API spend. Never counted against a budget, never in the ledger.</div>
+          </div>
+
+          <h2 className="text-xs font-semibold tracking-widest text-dim mt-2">OBS · OVERLAY</h2>
+          <div className="rounded-xl bg-surface border border-line p-3 flex flex-col gap-1.5 text-xs">
+            <div className="flex items-center gap-2">
+              <code className="font-mono text-text truncate flex-1">{status?.overlay.url ?? '…'}</code>
+              <button onClick={() => void navigator.clipboard?.writeText(status?.overlay.url ?? '')} className="px-2 py-0.5 rounded border border-line text-muted">copy</button>
+            </div>
+            <div className="text-dim">Add as a Browser Source: URL above, width 1920, height 1080, transparent background. Options: <code>?position=bottom-right&amp;scale=1.3&amp;max=6&amp;ttl=20&amp;style=compact</code>.</div>
+            <div className="flex justify-between pt-1"><span className="text-muted">OBS connection</span><span className={status?.obs.connected ? 'text-ok' : 'text-warn'}>{status?.obs.mode === 'mock' ? 'mock · not connected' : status?.obs.connected ? 'connected' : 'not connected'}</span></div>
+            <div className="flex justify-between"><span className="text-muted">Replay saves requested</span><span className="tabular-nums">{status?.obs.requests_logged ?? 0} (logged only)</span></div>
+            <div className="text-dim">{status?.obs.note}</div>
           </div>
 
           <h2 className="text-xs font-semibold tracking-widest text-dim mt-2">ROLES</h2>

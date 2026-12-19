@@ -40,6 +40,15 @@ class MemoryStore:
         # M4: conversation threads. reply_to = chat_messages.id this answers; addressed_to = persona id
         # or "streamer"; key_moment = kind when the Director promoted the beat.
         "chat_messages": {"reply_to": "INTEGER", "addressed_to": "TEXT", "key_moment": "TEXT"},
+        # M5: session lifecycle (live | paused | ended), pause bookkeeping, title and end summary.
+        "sessions": {
+            "state": "TEXT",
+            "title": "TEXT",
+            "paused_at": "REAL",
+            "paused_s": "REAL DEFAULT 0",
+            "ended_reason": "TEXT",
+            "summary": "TEXT",
+        },
     }
 
     def _migrate(self, con: sqlite3.Connection) -> None:

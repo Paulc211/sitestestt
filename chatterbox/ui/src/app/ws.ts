@@ -23,7 +23,7 @@ export type Status = {
   uptime_s: number
   mode: string
   roles: Record<string, string>
-  session: { id: string | null; started_at: number | null }
+  session: SessionInfo
   budget: Budget
   electricity: { note: string; est_usd_per_hour: number }
   network_guard: boolean
@@ -43,6 +43,17 @@ export type Status = {
     last_moment: { ts: number; kind: string; title: string; score: number } | null
   }
   scenario: ScenarioState
+  obs: { mode: string; connected: boolean; replay_buffer: string; requests_logged: number; note: string }
+  overlay: { url: string; style: string; show_label: boolean; max_messages: number; message_ttl_s: number; font_scale: number; position: string }
+}
+export type SessionInfo = {
+  id: string | null
+  state: 'none' | 'live' | 'paused' | 'ended'
+  title: string | null
+  started_at: number | null
+  elapsed_s: number
+  paused_s: number
+  recovered: boolean
 }
 export type ScenarioState = {
   state: 'stopped' | 'playing' | 'paused' | 'finished'
@@ -130,6 +141,9 @@ export function connect() {
     backoff = 500
     useEngine.setState({ connected: true })
     socket?.send(JSON.stringify({ type: 'auth', token: await getToken() }))
+    // The session's chat log survives a page refresh or an engine restart.
+    const r = await fetch('/api/chat?n=100')
+    if (r.ok) useEngine.setState({ chat: (await r.json()) as ChatMessage[] })
   }
   socket.onmessage = (m) => {
     const ev = JSON.parse(m.data) as EngineEvent
@@ -148,7 +162,8 @@ export function connect() {
     }
     useEngine.setState((s) => ({ events: [...s.events.slice(-199), ev] }))
     // Anything that moves money or changes config: pull a fresh snapshot.
-    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type.startsWith('scenario.') || ev.type === 'cast.changed' || ev.type === 'director.note') {
+    if (ev.type === 'session.started') useEngine.setState({ chat: [] })
+    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type.startsWith('scenario.') || ev.type === 'cast.changed' || ev.type === 'director.note' || ev.type === 'clip.marked') {
       void refreshStatus()
     }
   }
@@ -157,4 +172,15 @@ export function connect() {
     setTimeout(connect, backoff)
     backoff = Math.min(backoff * 2, 8000)
   }
+}
+
+/** POST an engine action with the launch token (sessions, clips). */
+export async function postAction(path: string, body: Record<string, unknown> = {}) {
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'X-Chatterbox-Token': await getToken() },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw new Error(`${path} failed: ${r.status}`)
+  return r.json()
 }

@@ -22,6 +22,7 @@ from engine.bus import Event, EventBus
 from engine.chat.service import ChatService
 from engine.director.clock import StreamClock
 from engine.inputs.scenario_player import ScenarioError, ScenarioPlayer, list_scenarios
+from engine.integrations.obs import make_obs
 from engine.memory.store import MemoryStore
 from engine.paths import DEFAULT_CONFIG, DEFAULT_PRICING, UI_DIST, data_dir
 from engine.personas.banter import Context
@@ -68,6 +69,9 @@ class Engine:
         )
         self.chat.apply_config(cfg)
         self.player = ScenarioPlayer(self.bus, self.clock)
+        self.obs = make_obs(cfg.obs.mode)
+        self.chat.on_key_moment = self._on_key_moment
+        self._scenario_paused_by_session = False
         self.token = new_token()
         write_token_file(self.data_dir / "engine.token", self.token)
         self.policy = SecurityPolicy(
@@ -84,6 +88,109 @@ class Engine:
         self.chat.apply_config(new)
         if self.bus._loop is not None:
             self.bus.publish_threadsafe("config.changed", patch=patch)
+
+    # -- sessions and clips --------------------------------------------
+    def session_summary(self) -> dict[str, Any]:
+        sid = self.sessions.current_id
+        snap = self.gate.snapshot(sid)
+        con = self.store.connect()
+        # Counted from the store, not from in-memory counters, so a recovered session reports correctly.
+        row = con.execute(
+            "SELECT COUNT(*) AS n, SUM(CASE WHEN source LIKE 'llm:%' THEN 1 ELSE 0 END) AS model "
+            "FROM chat_messages WHERE session_id=?",
+            (sid,),
+        ).fetchone()
+        moments = con.execute("SELECT COUNT(*) AS n FROM moments WHERE session_id=?", (sid,)).fetchone()["n"]
+        msgs, model = int(row["n"] or 0), int(row["model"] or 0)
+        return {
+            "duration_s": round(self.sessions.elapsed_s(), 1),
+            "messages": msgs,
+            "moments": moments,
+            "api_spend_usd": round(snap.spent_session_usd, 6),
+            "provider_replies": model,
+            "local_replies": msgs - model,
+        }
+
+    async def start_session(self, game: str | None = None, title: str | None = None) -> dict[str, Any]:
+        if self.sessions.current_id:
+            await self.end_session("replaced")
+        cfg = self.config_mgr.config
+        self.sessions.start(cfg.model_dump(mode="json"), game=game or cfg.profile.game, title=title)
+        self.chat.provider_replies = self.chat.local_replies = 0
+        return self.sessions.info()
+
+    async def pause_session(self, reason: str = "user") -> dict[str, Any]:
+        if self.sessions.pause(reason) and self.player.state == "playing":
+            await self.player.pause()
+            self._scenario_paused_by_session = True
+        return self.sessions.info()
+
+    async def resume_session(self) -> dict[str, Any]:
+        if self.sessions.resume() and self._scenario_paused_by_session and self.player.state == "paused":
+            await self.player.resume()
+        self._scenario_paused_by_session = False
+        return self.sessions.info()
+
+    async def end_session(self, reason: str = "user") -> dict[str, Any]:
+        if not self.sessions.current_id:
+            return self.sessions.info()
+        await self.player.stop()
+        await self.chat.drain()
+        summary = self.session_summary()
+        sid = self.sessions.end(reason, summary)
+        return {"id": sid, "state": "ended", "summary": summary}
+
+    async def mark_clip(self, title: str | None = None, by: str = "user") -> dict[str, Any]:
+        """A clip-worthy moment: a `moments` row plus a replay-save request to the OBS client.
+
+        With the Phase 1 mock the request is logged and nothing is saved; the result says so.
+        """
+        sid = self.sessions.current_id
+        if not sid:
+            raise HTTPException(409, "no session")
+        title = (title or "").strip()[:120] or f"clip at {time.strftime('%H:%M:%S')}"
+        cur = self.store.connect().execute(
+            "INSERT INTO moments (session_id, ts, title, reaction_score, marked_by) VALUES (?,?,?,?,?)",
+            (sid, self.clock.now(), title, round(self.chat.room.heat, 3), by),
+        )
+        mid = int(cur.lastrowid) if cur.lastrowid else None
+        result = await self.obs.save_replay_buffer(title, mid)
+        if result.get("saved"):
+            self.store.connect().execute("UPDATE moments SET replay_saved=1 WHERE id=?", (mid,))
+        await self.bus.publish(
+            Event(
+                type="clip.marked",
+                data={"moment_id": mid, "title": title, "by": by, "obs": result},
+                source="engine",
+            )
+        )
+        return {"moment_id": mid, "title": title, "by": by, "obs": result}
+
+    async def _on_key_moment(self, km: Any, moment_id: int | None) -> None:
+        cfg = self.config_mgr.config.obs
+        if cfg.auto_clip_key_moments and km.score >= cfg.auto_clip_min_score:
+            result = await self.obs.save_replay_buffer(f"key moment: {km.title}", moment_id)
+            await self.bus.publish(
+                Event(
+                    type="clip.marked",
+                    data={"moment_id": moment_id, "title": km.title, "by": "director", "obs": result},
+                    source="engine",
+                )
+            )
+
+    def moments(self, session_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        sid = session_id or self.sessions.current_id
+        if not sid:
+            return []
+        rows = (
+            self.store.connect()
+            .execute(
+                "SELECT id, ts, title, reaction_score, marked_by, replay_saved FROM moments WHERE session_id=? ORDER BY id DESC LIMIT ?",
+                (sid, limit),
+            )
+            .fetchall()
+        )
+        return [dict(r) for r in reversed(rows)]
 
     # -- status -------------------------------------------------------
     def status(self) -> dict[str, Any]:
@@ -126,6 +233,8 @@ class Engine:
                 "last_moment": self.chat.director.moments[-1] if self.chat.director.moments else None,
             },
             "scenario": self.player.info(),
+            "obs": self.obs.status(),
+            "overlay": {"url": f"http://{cfg.app.host}:{cfg.app.port}/overlay", **cfg.overlay.model_dump()},
         }
 
     def cast_payload(self) -> list[dict[str, Any]]:
@@ -163,7 +272,10 @@ def create_app(
         engine.bus.bind_loop(asyncio.get_running_loop())
         engine.bus.subscribe("*", lambda ev: engine.broadcast(ev.to_json()))
         engine.recovered = engine.gate.recover()
-        engine.sessions.start(engine.config_mgr.config.model_dump(mode="json"))
+        # A session left open by the previous run comes back paused; otherwise start one only if asked.
+        if engine.sessions.recover() is None and engine.config_mgr.config.session.auto_start:
+            cfg0 = engine.config_mgr.config
+            engine.sessions.start(cfg0.model_dump(mode="json"), game=cfg0.profile.game)
         ticker = asyncio.create_task(engine.chat.run_ticks())
         await engine.bus.publish("engine.started", version=__version__, session=engine.sessions.current_id)
         log.info("engine ready in %.0f ms", (time.time() - engine.started_at) * 1000)
@@ -172,7 +284,8 @@ def create_app(
         await engine.player.stop()
         await engine.bus.publish("engine.stopping")
         await engine.chat.drain()
-        engine.sessions.end()
+        engine.sessions.pause("engine stopped")  # not ended: the next run offers to resume it
+        await engine.obs.close()
         engine.store.close()
 
     app = FastAPI(title="CHATTERBOX engine", version=__version__, lifespan=lifespan)
@@ -214,10 +327,56 @@ def create_app(
             raise HTTPException(409, "row is not in unknown state")
         return engine.ledger.get(row_id) or {}
 
+    @app.get("/api/session")
+    async def session_get() -> dict[str, Any]:
+        info = engine.sessions.info()
+        info["summary"] = engine.session_summary() if engine.sessions.current_id else None
+        return info
+
+    @app.post("/api/session/start")
+    async def session_start(body: dict[str, Any] | None = None) -> dict[str, Any]:
+        body = body or {}
+        return await engine.start_session(body.get("game"), body.get("title"))
+
+    @app.post("/api/session/pause")
+    async def session_pause() -> dict[str, Any]:
+        return await engine.pause_session()
+
+    @app.post("/api/session/resume")
+    async def session_resume() -> dict[str, Any]:
+        return await engine.resume_session()
+
+    @app.post("/api/session/end")
+    async def session_end() -> dict[str, Any]:
+        return await engine.end_session()
+
+    @app.get("/api/sessions")
+    async def sessions_list(n: int = 50) -> list[dict[str, Any]]:
+        return engine.sessions.history(min(max(n, 1), 500))
+
+    @app.get("/api/sessions/{sid}")
+    async def session_detail(sid: str, n: int = 500) -> dict[str, Any]:
+        rows = [s for s in engine.sessions.history(500) if s["id"] == sid]
+        if not rows:
+            raise HTTPException(404, "no such session")
+        return {
+            **rows[0],
+            "chat": engine.chat.recent(min(max(n, 1), 2000), session_id=sid),
+            "moments": engine.moments(sid),
+        }
+
+    @app.get("/api/moments")
+    async def moments_list(n: int = 100) -> list[dict[str, Any]]:
+        return engine.moments(limit=min(max(n, 1), 500))
+
+    @app.post("/api/clip")
+    async def clip(body: dict[str, Any] | None = None) -> dict[str, Any]:
+        return await engine.mark_clip((body or {}).get("title"))
+
     @app.post("/api/session/new")
     async def new_session(body: dict[str, Any] | None = None) -> dict[str, Any]:
-        engine.sessions.start(engine.config_mgr.config.model_dump(mode="json"), game=(body or {}).get("game"))
-        return engine.sessions.info()
+        """M2 name, kept: ends the current session (if any) and starts a new one."""
+        return await engine.start_session((body or {}).get("game"))
 
     # -- cast ------------------------------------------------------------
     @app.get("/api/cast")
@@ -298,6 +457,11 @@ def create_app(
             speed = float(body.get("speed", 1.0))
         except (TypeError, ValueError) as e:
             raise HTTPException(422, "speed must be a number") from e
+        # Playing a scenario means going live: start a session if there is none, resume a paused one.
+        if not engine.sessions.current_id:
+            await engine.start_session()
+        elif engine.sessions.state == "paused":
+            await engine.resume_session()
         try:
             return await engine.player.play(str(body.get("id", "")), speed)
         except ScenarioError as e:
@@ -369,6 +533,11 @@ def create_app(
     # -- static UI + overlay ------------------------------------------
     if UI_DIST.exists():
         app.mount("/assets", StaticFiles(directory=UI_DIST / "assets"), name="assets")
+
+        @app.get("/overlay")
+        async def overlay():
+            """OBS Browser Source page: transparent, read-only, no token needed."""
+            return FileResponse(UI_DIST / "overlay.html")
 
         @app.get("/{full_path:path}")
         async def spa(full_path: str):

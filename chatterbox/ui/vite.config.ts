@@ -12,5 +12,11 @@ export default defineConfig({
       '/ws': { target: 'ws://127.0.0.1:8711', ws: true },
     },
   },
-  build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    sourcemap: false,
+    // Two pages: the app (index.html) and the OBS overlay (overlay.html, plain TS, no React).
+    rollupOptions: { input: { main: 'index.html', overlay: 'overlay.html' } },
+  },
 })
