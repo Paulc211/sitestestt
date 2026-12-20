@@ -110,3 +110,17 @@ def test_engine_refuses_non_loopback_bind(config_path):
     patch_config(config_path, {"app": {"host": "0.0.0.0"}})
     with pytest.raises(Exception, match="loopback"):
         create_app(config_path)
+
+
+def test_port_override_is_what_the_host_check_expects(config_path):
+    """`python -m engine.main --port 8799` must not refuse every request as a foreign host (found while
+    rehearsing the Windows smoke run)."""
+    from fastapi.testclient import TestClient
+
+    from engine.app import create_app
+
+    app = create_app(config_path, port=8799)
+    with TestClient(app, base_url="http://127.0.0.1:8799") as c:
+        assert c.get("/api/health").status_code == 200
+    with TestClient(app, base_url="http://127.0.0.1:8711") as c:
+        assert c.get("/api/health").status_code == 403

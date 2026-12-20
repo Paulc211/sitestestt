@@ -4,7 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 ui/node_modules/
-ui/dist/
+# ui/dist is committed during the Windows validation phase so the PC does not need Node (tools/windows/setup.ps1 rebuilds it when npm is present)
 data/
 *.db
 *.db-wal

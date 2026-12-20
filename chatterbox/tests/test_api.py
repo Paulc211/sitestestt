@@ -72,3 +72,35 @@ def test_startup_under_two_seconds(config_path):
     with TestClient(app, base_url=BASE) as c:
         c.get("/api/health")
     assert time.perf_counter() - t0 < 2.0
+
+
+def test_say_endpoint_feeds_speech_like_the_mic_will(client):
+    """The Windows mic bridge posts here. Token required; the room reacts like it does to typed speech."""
+    from tests.conftest import auth_headers, recv_until, ws_connect
+
+    assert client.post("/api/say", json={"text": "hello"}).status_code == 401
+    h = auth_headers(client)
+    assert client.post("/api/say", json={"text": "   "}, headers=h).status_code == 422
+    with ws_connect(client) as ws:
+        r = client.post(
+            "/api/say",
+            json={"text": "NO WAY I crashed into the pole again", "source": "winspeech"},
+            headers=h,
+        )
+        assert r.status_code == 200 and r.json()["ok"] and r.json()["live"]
+        msg = recv_until(ws, "chat.message")
+        assert msg["data"]["trigger"] == "crash"
+    row = (
+        client.app.state.engine.store.connect()
+        .execute("SELECT source, text FROM transcript_segments ORDER BY id DESC LIMIT 1")
+        .fetchone()
+    )
+    assert row["source"] == "winspeech" and "pole" in row["text"]
+    health = client.get("/api/health").json()
+    assert (
+        health["ok"]
+        and health["python"]
+        and health["platform"]
+        and health["pid"] > 0
+        and "data_dir" in health
+    )

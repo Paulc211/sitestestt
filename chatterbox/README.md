@@ -13,10 +13,21 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 | `config/pricing.yaml` | Per-model prices with verification status |
 | `config/personas/` | Voice bibles with opinions (`<id>.yaml`), line banks (`banks/<id>.yaml`), bits (`bits.yaml`) and running-joke motifs (`motifs.yaml`). Edit to change a persona. |
 | `tests/` | pytest suite (run before every milestone review) |
-| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `10` milestone reports, `adr/` decisions, `obs-setup.md` |
+| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `10` milestone reports, `11` Windows/OBS validation, `adr/` decisions, `obs-setup.md` |
 | `scenarios/` | Scripted sessions (speech + scene events) for the ScenarioPlayer: a normal night and a rough one for the review to compare |
-| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats; `--nights N` for memory, `--review` for the coaching review) |
+| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats; `--nights N` for memory, `--review` for the coaching review), `windows/` PowerShell scripts for the validation phase |
 | `mockup/` | Source of the UI mockup canvas |
+
+## Quick start on the Windows PC (validation phase)
+
+```powershell
+.\tools\windows\setup.ps1 -RunTests     # venv, install, UI build (or the committed ui\dist), tests
+.\tools\windows\doctor.ps1              # read-only PC inventory -> tools\windows\doctor-report.txt
+.\tools\windows\validate.ps1            # automated smoke run with CPU/RSS -> tools\windows\validate-report.md
+.\tools\windows\run.ps1                 # start the app (-Headless to serve only)
+```
+
+Steps, OBS checklist, microphone test and what to report: `docs/11-windows-validation.md`.
 
 ## Quick start (development)
 

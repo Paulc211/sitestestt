@@ -38,9 +38,9 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=args.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
-    app = create_app(args.config)
+    app = create_app(args.config, port=args.port)
     cfg = app.state.engine.config_mgr.config
-    host, port = cfg.app.host, args.port or cfg.app.port
+    host, port = cfg.app.host, app.state.engine.port
     url = f"http://{host}:{port}"
 
     server = uvicorn.Server(

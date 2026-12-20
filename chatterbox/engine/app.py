@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import platform
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -51,7 +53,10 @@ class Engine:
     """Owns the long-lived objects. One per process."""
 
     def __init__(
-        self, config_path: Path | str = DEFAULT_CONFIG, pricing_path: Path | str = DEFAULT_PRICING
+        self,
+        config_path: Path | str = DEFAULT_CONFIG,
+        pricing_path: Path | str = DEFAULT_PRICING,
+        port: int | None = None,
     ) -> None:
         self.started_at = time.time()
         self.config_mgr = ConfigManager(config_path)
@@ -103,8 +108,11 @@ class Engine:
         self._scenario_paused_by_session = False
         self.token = new_token()
         write_token_file(self.data_dir / "engine.token", self.token)
+        # `port` is the command-line override (--port): the Host check must match the port actually bound,
+        # or every request is refused as a foreign host.
+        self.port = port or cfg.app.port
         self.policy = SecurityPolicy(
-            cfg.app.host, cfg.app.port, cfg.app.dev_origins, cfg.app.require_token, self.token
+            cfg.app.host, self.port, cfg.app.dev_origins, cfg.app.require_token, self.token
         )
         self.clients: set[WebSocket] = set()
         self.authed: set[WebSocket] = set()
@@ -342,9 +350,11 @@ class Engine:
 
 
 def create_app(
-    config_path: Path | str = DEFAULT_CONFIG, pricing_path: Path | str = DEFAULT_PRICING
+    config_path: Path | str = DEFAULT_CONFIG,
+    pricing_path: Path | str = DEFAULT_PRICING,
+    port: int | None = None,
 ) -> FastAPI:
-    engine = Engine(config_path, pricing_path)
+    engine = Engine(config_path, pricing_path, port=port)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -376,7 +386,31 @@ def create_app(
     # -- REST ----------------------------------------------------------
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
-        return {"ok": True, "version": __version__}
+        # Platform fields are for the Windows validation report (tools/windows/validate.ps1).
+        return {
+            "ok": True,
+            "version": __version__,
+            "platform": platform.platform(),
+            "python": platform.python_version(),
+            "pid": os.getpid(),
+            "data_dir": str(engine.data_dir),
+            "ui": UI_DIST.exists(),
+            "uptime_s": round(time.time() - engine.started_at, 1),
+        }
+
+    @app.post("/api/say")
+    async def say(body: dict[str, Any]) -> dict[str, Any]:
+        """Speech from a local bridge (token). The Windows mic bridge posts what Windows Speech heard here;
+        it flows through the bus exactly like typed speech and like real STT will."""
+        text = str(body.get("text", "")).strip()[:2000]
+        if not text:
+            raise HTTPException(422, "text is required")
+        source = str(body.get("source") or "bridge")[:24]
+        language = str(body.get("language") or "auto")[:8]
+        await engine.bus.publish(
+            Event(type="speech.final", data={"text": text, "language": language}, source=source)
+        )
+        return {"ok": True, "live": engine.sessions.live, "session": engine.sessions.current_id}
 
     @app.get("/api/token")
     async def token() -> dict[str, Any]:
