@@ -158,7 +158,44 @@ runs; it matters for Phase 2 and is closed before then.
 Also seen: `setup.ps1` rebuilt the UI because npm was present, producing different asset hashes and
 a dirty git tree. It now uses the committed build unless `-RebuildUI` is passed.
 
-Remaining steps (B to G) are filled in as they are run.
+After the fixes: **165 passed, 1 skipped** on the PC (the Chromium overlay test, no playwright there).
+The suite took 4 min 39 s on the PC against 22 s on Linux; not investigated yet (likely real-time
+antivirus scanning of the venv and SQLite flushes on NTFS). It does not affect the app.
+
+### Step B, doctor (2026-12-20)
+
+Windows 11 Home 26300, i7-11700F (8 cores), 16 GB, RTX 3060. Python 3.13.7 venv, engine imports,
+all desktop extras present (`webview`, `sounddevice`, `obsws_python`, `keyring`), WebView2 runtime
+159, Node 25 and npm 11. Port 8711 free; OBS installed but not running; OBS WebSocket not
+listening (Phase 2 only). Audio: Elgato XLR Dock MK.2 microphone, Elgato virtual mixes, Insta360
+Link 2 microphone. Windows' offline en-US recognizer present and it opened the default microphone.
+Firewall on all profiles; no prompt expected or seen since the engine binds loopback only.
+
+### Step C, smoke run (2026-12-20)
+
+First attempt failed before writing anything: the report helper was named `R`, which is a built-in
+PowerShell alias (Invoke-History), and aliases win over functions. Renamed; a trap now stops the
+engine if the script fails after launching it (that run had left the engine running).
+
+Second attempt ran end to end. Engine up in 1407 ms, data dir `%LOCALAPPDATA%\CHATTERBOX-validation`,
+mode mock, all six roles mock, network guard installed. Scripted night at 20x: 49 messages, 5
+moments, simulated spend $0.0015; memory pass 7 lore / 2 promises / 8 jokes / 1 clash; review built
+(entertaining 30/100 on this run; the room is random per run); overlay page HTTP 200; **no warnings
+or errors in the engine log**. Two defects in the script's own reporting:
+
+- The CPU/RSS table measured 4 MB and 0% for every phase: on Windows `.venv\Scripts\python.exe` is a
+  launcher that runs the real interpreter as a child, and the script sampled the launcher. It now
+  samples the pid the engine reports in `/api/health`, and stops both processes.
+- Accents in persona lines came out as mojibake (`Ã³rale`): PowerShell 5.1 decodes JSON without a
+  charset as Latin-1. The script now decodes response bytes as UTF-8; the mic bridge sends UTF-8
+  bytes for the same reason.
+
+The `/api/say` line reached the engine (`live=True`, in the transcript, listed in the review) but got
+no reply. Checked here: at that point in the scripted night a plain statement is answered in about
+half of the runs; the Director's deliberate silence, not a fault. The validation line is now one
+with a crash and a question so the reply is visible. Real CPU/RSS numbers: next run.
+
+Remaining steps (D to G) are filled in as they are run.
 
 ## Rehearsal on Linux (2026-12-20)
 

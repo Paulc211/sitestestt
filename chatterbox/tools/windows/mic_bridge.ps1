@@ -51,7 +51,7 @@ $null = Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -Sour
   if ($r.Confidence -lt $d.Min) { Write-Host ("  (low confidence " + $conf + ") " + $text) -ForegroundColor DarkGray; return }
   try {
     $body = @{ text = $text; language = $d.Lang; source = "winspeech" } | ConvertTo-Json -Compress
-    $resp = Invoke-RestMethod -Method Post -Uri ($d.Url + "/api/say") -Headers @{ "X-Chatterbox-Token" = $d.Token } -ContentType "application/json; charset=utf-8" -Body $body
+    $resp = Invoke-RestMethod -Method Post -Uri ($d.Url + "/api/say") -Headers @{ "X-Chatterbox-Token" = $d.Token } -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))
     $tag = if ($resp.live) { "live" } else { "OFF AIR" }
     Write-Host ((Get-Date).ToString("HH:mm:ss") + " [" + $tag + " - " + $conf + "] " + $text)
   } catch { Write-Host ("  post failed: " + $_.Exception.Message) -ForegroundColor Red }
