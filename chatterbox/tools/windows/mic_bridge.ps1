@@ -29,18 +29,28 @@ Write-Host ("Engine v" + $health.version + " on " + $health.platform)
 $session = Invoke-RestMethod -Uri "$Url/api/session"
 if ($session.state -ne "live") { Write-Host ("Session is '" + $session.state + "': press Start session in the app, or the room stays off air") -ForegroundColor Yellow }
 
-$culture = [System.Globalization.CultureInfo]::GetCultureInfo($Culture)
-$installed = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.Name -eq $culture.Name }
-if (-not $installed) {
-  Write-Host ("No Windows speech recognizer for " + $Culture + ". Installed: " + (([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | ForEach-Object { $_.Culture.Name }) -join ', ')) -ForegroundColor Red
+# Pick the recognizer from the installed list (RecognizerInfo), exact culture first, then same language.
+# Note: PowerShell variable names ignore case and a [string] parameter keeps its type, so the culture
+# object must not go into a variable spelled like the -Culture parameter (the first Windows run hit that).
+$wanted = $Culture.Trim()
+$allRecognizers = @([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers())
+$recInfo = $allRecognizers | Where-Object { $_.Culture.Name -ieq $wanted } | Select-Object -First 1
+if (-not $recInfo) {
+  $langOnly = $wanted.Split('-')[0]
+  $recInfo = $allRecognizers | Where-Object { $_.Culture.TwoLetterISOLanguageName -ieq $langOnly } | Select-Object -First 1
+  if ($recInfo) { Write-Host ("No recognizer for " + $wanted + "; using " + $recInfo.Culture.Name) -ForegroundColor Yellow }
+}
+if (-not $recInfo) {
+  Write-Host ("No Windows speech recognizer for " + $wanted + ". Installed: " + (($allRecognizers | ForEach-Object { $_.Culture.Name }) -join ', ')) -ForegroundColor Red
   Write-Host "Add one under Settings > Time & language > Speech (a Windows language feature, free)."
   exit 1
 }
-$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($culture)
+Write-Host ("Recognizer: " + $recInfo.Description + " (" + $recInfo.Culture.Name + ")")
+$rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($recInfo)
 $rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
 $rec.SetInputToDefaultAudioDevice()
 $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(600)
-$lang = if ($culture.TwoLetterISOLanguageName -eq "es") { "es" } else { "en" }
+$lang = if ($recInfo.Culture.TwoLetterISOLanguageName -ieq "es") { "es" } else { "en" }
 $data = @{ Url = $Url; Token = $Token; Min = $MinConfidence; Lang = $lang }
 
 $null = Register-ObjectEvent -InputObject $rec -EventName SpeechRecognized -SourceIdentifier cbx.final -MessageData $data -Action {
@@ -66,7 +76,7 @@ if ($ShowLevel) {
   }
 }
 
-Write-Host ("Listening on the default microphone (" + $Culture + "). Talk to the room; Ctrl+C to stop.") -ForegroundColor Green
+Write-Host ("Listening on the default microphone (" + $recInfo.Culture.Name + "). Talk to the room; Ctrl+C to stop.") -ForegroundColor Green
 $rec.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
 try {
   while ($true) { Start-Sleep -Milliseconds 500 }
