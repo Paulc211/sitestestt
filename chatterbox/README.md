@@ -9,13 +9,13 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 |---|---|
 | `engine/` | Python engine: event bus, config, SQLite store, spend ledger, provider gateway, personas and BanterEngine, Director, scenario player, chat service, FastAPI server, desktop entry point |
 | `ui/` | React + Vite + Tailwind desktop UI, plus the plain-TS OBS overlay page (both served by the engine) |
-| `config/config.yaml` | Role routing, budgets, Director and memory defaults. Hot-reloaded. |
+| `config/config.yaml` | Role routing, budgets, Director, memory and review defaults. Hot-reloaded. |
 | `config/pricing.yaml` | Per-model prices with verification status |
 | `config/personas/` | Voice bibles with opinions (`<id>.yaml`), line banks (`banks/<id>.yaml`), bits (`bits.yaml`) and running-joke motifs (`motifs.yaml`). Edit to change a persona. |
 | `tests/` | pytest suite (run before every milestone review) |
-| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `09` milestone reports, `adr/` decisions, `obs-setup.md` |
-| `scenarios/` | Scripted sessions (speech + scene events) for the ScenarioPlayer |
-| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats; `--nights N` for memory) |
+| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `10` milestone reports, `adr/` decisions, `obs-setup.md` |
+| `scenarios/` | Scripted sessions (speech + scene events) for the ScenarioPlayer: a normal night and a rough one for the review to compare |
+| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats; `--nights N` for memory, `--review` for the coaching review) |
 | `mockup/` | Source of the UI mockup canvas |
 
 ## Quick start (development)
@@ -109,6 +109,26 @@ API: `GET /api/memory` (`kind`, `persona`, `q`, `forgotten`), `GET /api/memory/s
 `GET /api/memory/relationships`, `PUT /api/memory/{id}`, `DELETE /api/memory/{id}?hard=1`,
 `POST /api/memory/{id}/restore`, `POST /api/memory/forget`, `POST /api/memory/consolidate/{sid}`
 (writes need the token). Design: `docs/adr/0002-social-memory.md`, report `docs/09-m6-report.md`.
+
+## Review and coaching
+
+Ending a session builds its review (after memory): what made the room (the best exchanges,
+quoted, with why), what fell flat (a story nobody picked up and why, a question you talked over,
+how long you were away against what you said, nudges you never answered, dead air, the same crash
+reacted to until the room ran dry), when it read as a conversation (a share of lines in threads,
+never a count), who worked together, at most five tips with the timestamps that earned them, what
+the audience will remember, and the trend against your last nights. Everything is measured from
+the stored log; no model reads the lines. The `coaching` role is called once with the findings: in
+Phase 1 that is the mock provider, priced and ledgered, and nothing from it is shown. Headless:
+
+```bash
+python -m tools.run_scenario --review
+python -m tools.run_scenario --scenario rough_night --review
+```
+
+API: `GET /api/review` (latest, or the live session so far), `GET /api/review/{sid}` (`?format=md`
+for text), `POST /api/review/{sid}/rebuild` (token), `GET /api/review/trend`. Design:
+`docs/adr/0003-review-and-coaching.md`, report `docs/10-m7-report.md`.
 
 ## Local API security
 

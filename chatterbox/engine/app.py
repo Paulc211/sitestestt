@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
@@ -20,6 +20,7 @@ from engine.budget.gate import BudgetGate
 from engine.budget.ledger import Ledger
 from engine.bus import Event, EventBus
 from engine.chat.service import ChatService
+from engine.coach.service import Coach
 from engine.director.clock import StreamClock
 from engine.inputs.scenario_player import ScenarioError, ScenarioPlayer, list_scenarios
 from engine.integrations.obs import make_obs
@@ -76,6 +77,14 @@ class Engine:
             gateway=self.gateway,
             gate=self.gate,
             nickname=lambda: self.config_mgr.config.profile.nickname,
+        )
+        self.coach = Coach(
+            self.store,
+            self.cast,
+            lambda: self.config_mgr.config.coach,
+            gateway=self.gateway,
+            gate=self.gate,
+            defaults=lambda: self.config_mgr.config.model_dump(mode="json"),
         )
         self.chat = ChatService(
             self.bus,
@@ -161,7 +170,24 @@ class Engine:
         memory = None
         if sid and self.config_mgr.config.memory.consolidate_on_end:
             memory = await self.consolidate(sid)
-        return {"id": sid, "state": "ended", "summary": summary, "memory": memory}
+        review = None
+        coach_cfg = self.config_mgr.config.coach
+        if sid and coach_cfg.enabled and coach_cfg.review_on_end:
+            # After memory, so "what they will remember" is in the review.
+            review = await self.review(sid)
+        return {"id": sid, "state": "ended", "summary": summary, "memory": memory, "review": review}
+
+    async def review(self, sid: str, rebuild: bool = True) -> dict[str, Any] | None:
+        """Build the post-session review (engine/coach). Returns its scorecard; the document is stored."""
+        try:
+            r = await self.coach.get(sid, rebuild=rebuild)
+        except Exception:
+            log.exception("review failed for %s", sid)
+            await self.bus.publish(Event(type="review.failed", data={"session": sid}, source="coach"))
+            return None
+        card = {"session": sid, **r["scorecard"], "model_pass": r.get("model_pass")}
+        await self.bus.publish(Event(type="review.ready", data=card, source="coach"))
+        return card
 
     async def consolidate(self, sid: str) -> dict[str, Any]:
         """The memory pass for one ended session (idempotent). See engine/memory/consolidate.py."""
@@ -523,6 +549,45 @@ def create_app(
         if engine.consolidator.consolidated(sid) and not force:
             raise HTTPException(409, "already consolidated; use ?force=true to run again")
         return await engine.consolidate(sid)
+
+    # -- review (M7) ---------------------------------------------------------
+    def _review_response(r: dict[str, Any], fmt: str) -> Any:
+        if fmt == "md":
+            return PlainTextResponse(engine.coach.markdown(r), media_type="text/markdown; charset=utf-8")
+        return r
+
+    @app.get("/api/review")
+    async def review_latest(format: str = "json") -> Any:
+        """The review of the last ended session, or of the live one so far."""
+        sid = engine.sessions.current_id or engine.coach.latest_session()
+        if not sid:
+            raise HTTPException(404, "no session to review yet")
+        return _review_response(await engine.coach.get(sid), format)
+
+    @app.get("/api/review/trend")
+    async def review_trend() -> dict[str, Any]:
+        sid = engine.coach.latest_session()
+        if not sid:
+            return {"now": {}, "previous": [], "delta": {}}
+        r = await engine.coach.get(sid)
+        return {"session_id": sid, **r["trend"]}
+
+    @app.get("/api/review/{sid}")
+    async def review_get(sid: str, format: str = "json") -> Any:
+        """Stored review of a session (built on first read; a live session gets a 'so far' review, not stored)."""
+        try:
+            r = await engine.coach.get(sid)
+        except KeyError:
+            raise HTTPException(404, "no such session") from None
+        return _review_response(r, format)
+
+    @app.post("/api/review/{sid}/rebuild")
+    async def review_rebuild(sid: str) -> dict[str, Any]:
+        """Rebuild the review from the stored log (token). Runs the coaching model pass again."""
+        try:
+            return await engine.coach.get(sid, rebuild=True)
+        except KeyError:
+            raise HTTPException(404, "no such session") from None
 
     # -- cast ------------------------------------------------------------
     @app.get("/api/cast")

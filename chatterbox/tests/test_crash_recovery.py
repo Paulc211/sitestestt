@@ -93,7 +93,12 @@ def test_spend_survives_restart_and_session_is_recovered(config_path, tmp_path, 
         assert ended["memory"]["model_pass"]["ran"] is True and ended["memory"]["model_pass"]["mock"] is True
         pass_usd = ended["memory"]["model_pass"]["usd"]
         assert pass_usd > 0
-        assert any(r["role"] == "memory" and r["provider"] == "mock" for r in c.get("/api/ledger").json())
+        ledger = c.get("/api/ledger").json()
+        assert any(r["role"] == "memory" and r["provider"] == "mock" for r in ledger)
+        # M7: and the review's coaching pass, the same way (mock, priced, ledgered, nothing shown from it).
+        assert ended["review"]["model_pass"]["ran"] is True and ended["review"]["model_pass"]["mock"] is True
+        pass_usd += ended["review"]["model_pass"]["usd"]
+        assert any(r["role"] == "coaching" and r["provider"] == "mock" for r in ledger)
         c.post("/api/session/start", headers=auth_headers(c))
         fresh = c.get("/api/budget").json()
         assert fresh["spent_session_usd"] == 0.0 and fresh["spent_month_usd"] == pytest.approx(

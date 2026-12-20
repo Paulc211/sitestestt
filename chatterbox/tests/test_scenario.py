@@ -28,9 +28,9 @@ def test_gta_scenario_loads_and_lists():
     langs = {e.get("lang") for e in sc["events"] if e["type"] == "speech"}
     assert {"en", "es"} <= langs
     listed = list_scenarios()
-    assert [s["id"] for s in listed] == ["gta_session"] and listed[0]["speech"] + listed[0]["scene"] == len(
-        sc["events"]
-    )
+    assert [s["id"] for s in listed] == ["gta_session", "rough_night"] and listed[0]["speech"] + listed[0][
+        "scene"
+    ] == len(sc["events"])
 
 
 @pytest.mark.parametrize(
@@ -96,7 +96,7 @@ def test_scenario_api(config_path):
     from engine.app import create_app
 
     with TestClient(create_app(config_path), base_url=BASE) as c:
-        assert [s["id"] for s in c.get("/api/scenarios").json()] == ["gta_session"]
+        assert [s["id"] for s in c.get("/api/scenarios").json()] == ["gta_session", "rough_night"]
         assert c.get("/api/scenario").json()["state"] == "stopped"
         assert c.post("/api/scenario/play", json={"id": "gta_session"}).status_code in (401, 403)
         r = c.post("/api/scenario/play", json={"id": "gta_session", "speed": 20}, headers=auth_headers(c))

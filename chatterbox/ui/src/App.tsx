@@ -5,6 +5,7 @@ import DirectorPanel from './screens/DirectorPanel'
 import SessionBar from './screens/SessionBar'
 import Sessions from './screens/Sessions'
 import MemoryScreen from './screens/Memory'
+import ReviewScreen from './screens/Review'
 
 const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 
@@ -13,7 +14,7 @@ const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 export default function App() {
   const { connected, authed, status, events, chat, send } = useEngine()
   const [text, setText] = useState('')
-  const [screen, setScreen] = useState<'live' | 'cast' | 'sessions' | 'memory'>('live')
+  const [screen, setScreen] = useState<'live' | 'cast' | 'sessions' | 'memory' | 'review'>('live')
 
   useEffect(() => {
     connect()
@@ -55,18 +56,18 @@ export default function App() {
           </span>
         )}
         <nav className="flex gap-1 ml-4" aria-label="screens">
-          {(['live', 'cast', 'sessions', 'memory'] as const).map((s) => (
+          {(['live', 'cast', 'sessions', 'memory', 'review'] as const).map((s) => (
             <button key={s} onClick={() => setScreen(s)} className={`text-xs px-3 py-1 rounded-full border ${screen === s ? 'border-accent text-accent' : 'border-line text-muted'}`} aria-current={screen === s ? 'page' : undefined}>
-              {s === 'live' ? 'Live' : s === 'cast' ? 'Cast' : s === 'sessions' ? 'Sessions' : 'Memory'}
+              {s === 'live' ? 'Live' : s === 'cast' ? 'Cast' : s === 'sessions' ? 'Sessions' : s === 'memory' ? 'Memory' : 'Review'}
             </button>
           ))}
         </nav>
         <span className="flex-1" />
         <SessionBar />
-        <span className="text-xs text-dim ml-3">M6 memory build</span>
+        <span className="text-xs text-dim ml-3">M7 review build</span>
       </header>
 
-      {screen === 'cast' ? <Cast /> : screen === 'sessions' ? <Sessions /> : screen === 'memory' ? <MemoryScreen /> : (
+      {screen === 'cast' ? <Cast /> : screen === 'sessions' ? <Sessions /> : screen === 'memory' ? <MemoryScreen /> : screen === 'review' ? <ReviewScreen /> : (
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_1fr_320px] gap-4 p-5 min-h-0">
         <section className="flex flex-col gap-3 min-w-0">
           <h1 className="text-lg font-semibold">Chat</h1>

@@ -1,0 +1,33 @@
+{
+  "id": "rough_night",
+  "title": "GTA: a rough night (12 min)",
+  "notes": "Scripted stand-in for mic + vision, built to give the review something to say: a question talked over, four crashes in a row with no narration, a story told with the car moving, a long quiet stretch with no warning, a second talked-over question, and a nudge from the room that never gets an answer. Compare its review with gta_session's.",
+  "duration_s": 720,
+  "events": [
+    {"t": 0, "type": "speech", "text": "what's good chat, we're live, loading in", "lang": "en"},
+    {"t": 8, "type": "scene", "kind": "menu"},
+    {"t": 20, "type": "speech", "text": "chat what car should I take tonight?", "lang": "en"},
+    {"t": 25, "type": "speech", "text": "actually never mind, I'm taking the Sultan", "lang": "en"},
+    {"t": 40, "type": "scene", "kind": "location", "place": "Vinewood"},
+    {"t": 60, "type": "scene", "kind": "crash"},
+    {"t": 75, "type": "scene", "kind": "crash"},
+    {"t": 92, "type": "scene", "kind": "crash"},
+    {"t": 110, "type": "scene", "kind": "crash"},
+    {"t": 116, "type": "speech", "text": "chat is the physics broken or is it me?", "lang": "en"},
+    {"t": 119, "type": "scene", "kind": "crash"},
+    {"t": 140, "type": "speech", "text": "ok no more talking", "lang": "en"},
+    {"t": 250, "type": "speech", "text": "sorry, I was reading something", "lang": "en"},
+    {"t": 258, "type": "speech", "text": "so basically one time my brother tried to parallel park a boat", "lang": "en"},
+    {"t": 262, "type": "scene", "kind": "crash"},
+    {"t": 270, "type": "speech", "text": "and he hit the dock and the boat and the guy's truck", "lang": "en"},
+    {"t": 290, "type": "scene", "kind": "location", "place": "Del Perro"},
+    {"t": 300, "type": "speech", "text": "chat, Zentorno or Sultan next stream, vote", "lang": "en"},
+    {"t": 304, "type": "speech", "text": "ok whatever, I'll pick", "lang": "en"},
+    {"t": 320, "type": "scene", "kind": "wanted", "level": 1},
+    {"t": 335, "type": "scene", "kind": "wanted", "level": 2},
+    {"t": 350, "type": "speech", "text": "they're on me, hold on", "lang": "en"},
+    {"t": 362, "type": "scene", "kind": "wanted", "level": 0},
+    {"t": 380, "type": "speech", "text": "ok I'm done talking for a bit, I need to focus", "lang": "en"},
+    {"t": 700, "type": "speech", "text": "ok that's it for tonight, bye", "lang": "en"}
+  ]
+}

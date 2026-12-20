@@ -375,16 +375,18 @@ class ChatService:
             if self.on_key_moment is not None:
                 await self.on_key_moment(beat.key_moment, moment_id)
         prev_id: int | None = None
+        prev_trigger: str | None = None  # trigger of the last line actually spoken in this beat
         for step in beat.steps:
             p = self.cast.get(step.persona_id)
             if not p.enabled:
                 self.director.pending -= 1
                 continue
-            if step.reply_to_previous and step.topic and prev_id is None:
-                # A reply in a stance clash needs the line it answers; the first voice said nothing.
+            if step.reply_to_previous and step.topic and (prev_id is None or prev_trigger != "stance"):
+                # A reply in a stance clash answers the opposing stance, not whatever line came before
+                # it. If the first stance voice said nothing, the reply is dropped and the topic stays open.
                 self.director.pending -= 1
                 if self.recall:
-                    self.recall.topics_clashed.discard(step.topic)  # the topic is still open tonight
+                    self.recall.topics_clashed.discard(step.topic)
                 continue
             if step.delay_s:
                 await self.stream_clock.sleep(step.delay_s)
@@ -423,7 +425,7 @@ class ChatService:
             )
             self.director.pending -= 1
             if mid is not None:
-                prev_id = mid
+                prev_id, prev_trigger = mid, step.trigger
         if beat.callback_persona and self.room.last_said:
             d = self.cfg.director
             self.banter.schedule_callback(
@@ -507,7 +509,7 @@ class ChatService:
             con = self.store.connect()
             cur = con.execute(
                 "INSERT INTO chat_messages (session_id, ts, persona_id, text, language, trigger, beat_id, source, role, "
-                "reply_to, addressed_to, key_moment, topic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "reply_to, addressed_to, key_moment, topic, kind, memory_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     sid,
                     now,
@@ -522,6 +524,8 @@ class ChatService:
                     addressed_to,
                     km,
                     topic,
+                    pick.kind,
+                    memory.id if memory is not None else None,
                 ),
             )
             mid = int(cur.lastrowid) if cur.lastrowid is not None else None
@@ -626,8 +630,8 @@ class ChatService:
         rows = (
             self.store.connect()
             .execute(
-                "SELECT id, ts, persona_id, text, language, trigger, beat_id, source, reply_to, addressed_to, key_moment, topic "
-                "FROM chat_messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
+                "SELECT id, ts, persona_id, text, language, trigger, beat_id, source, reply_to, addressed_to, key_moment, topic, "
+                "kind, memory_id FROM chat_messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
                 (sid, n),
             )
             .fetchall()

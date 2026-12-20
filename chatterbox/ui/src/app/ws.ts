@@ -168,7 +168,7 @@ export function connect() {
     useEngine.setState((s) => ({ events: [...s.events.slice(-199), ev] }))
     // Anything that moves money or changes config: pull a fresh snapshot.
     if (ev.type === 'session.started') useEngine.setState({ chat: [] })
-    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type.startsWith('scenario.') || ev.type === 'cast.changed' || ev.type === 'director.note' || ev.type === 'clip.marked' || ev.type.startsWith('memory.')) {
+    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type.startsWith('scenario.') || ev.type === 'cast.changed' || ev.type === 'director.note' || ev.type === 'clip.marked' || ev.type.startsWith('memory.') || ev.type.startsWith('review.')) {
       void refreshStatus()
     }
   }

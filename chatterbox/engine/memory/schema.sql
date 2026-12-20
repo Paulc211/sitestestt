@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   reply_to INTEGER,               -- chat_messages.id this message answers (threads)
   addressed_to TEXT,              -- persona id or 'streamer'
   key_moment TEXT,                -- set when the Director promoted the beat (death, crash_streak, ...)
-  topic TEXT                      -- stance clashes: the topic argued (elegy, cops, ...)
+  topic TEXT,                     -- stance clashes: the topic argued (elegy, cops, ...)
+  kind TEXT,                      -- bank | callback | bit | joke | memory | stance | opening (what kind of line it was)
+  memory_id INTEGER               -- memories.id when the line brought a memory back up
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -127,6 +129,14 @@ CREATE TABLE IF NOT EXISTS relationships (
   shared_nights INTEGER DEFAULT 0,-- nights both spoke (persona->streamer: nights a attended)
   last_session TEXT,
   UNIQUE(a, b, dynamic)
+);
+
+-- M7: the post-session review. One JSON document per session, rebuilt on demand.
+CREATE TABLE IF NOT EXISTS reviews (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id),
+  created_at REAL NOT NULL,
+  version INTEGER NOT NULL,       -- analyzer version; an older review is rebuilt when read
+  json TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS persona_state (

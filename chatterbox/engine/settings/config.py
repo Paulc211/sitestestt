@@ -131,6 +131,23 @@ class MemorySection(BaseModel):
     model_pass: bool = True
 
 
+class CoachSection(BaseModel):
+    """The post-session review (M7). Local analysis of the night; the coaching model pass is a mock in Phase 1."""
+
+    enabled: bool = True
+    review_on_end: bool = True  # build the review when a session ends (after memory consolidation)
+    bin_s: int = Field(60, ge=20, le=300)  # timeline resolution in stream seconds
+    dead_air_s: float = Field(
+        45.0, ge=10.0, le=600.0
+    )  # quiet this long with nothing happening counts as dead air
+    bid_window_s: float = Field(25.0, ge=5.0, le=120.0)  # how long the room has to pick up something you said
+    highlights: int = Field(4, ge=1, le=10)
+    tips: int = Field(5, ge=1, le=10)
+    # Ask the `coaching` role to write the narrative from the local findings. Mock in Phase 1: priced,
+    # ledgered, returns the findings unchanged; nothing from it is shown as coaching.
+    model_pass: bool = True
+
+
 class AppConfig(BaseModel):
     app: AppSection = Field(default_factory=AppSection)
     budget: BudgetSection = Field(default_factory=BudgetSection)
@@ -143,6 +160,7 @@ class AppConfig(BaseModel):
     overlay: OverlaySection = Field(default_factory=OverlaySection)
     session: SessionSection = Field(default_factory=SessionSection)
     memory: MemorySection = Field(default_factory=MemorySection)
+    coach: CoachSection = Field(default_factory=CoachSection)
 
     @field_validator("roles")
     @classmethod

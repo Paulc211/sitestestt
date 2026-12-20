@@ -20,6 +20,7 @@ EXPECTED_TABLES = {
     "relationships",
     "persona_state",
     "memories",
+    "reviews",
     "spend_ledger",
     "settings_log",
     "transcript_fts",
@@ -45,6 +46,10 @@ class MemoryStore:
             "addressed_to": "TEXT",
             "key_moment": "TEXT",
             "topic": "TEXT",
+            # M7: what kind of line it was and which memory it brought up, so the review can tell a
+            # callback or a clash from a plain reaction.
+            "kind": "TEXT",
+            "memory_id": "INTEGER",
         },
         # M5: session lifecycle (live | paused | ended), pause bookkeeping, title and end summary.
         "sessions": {

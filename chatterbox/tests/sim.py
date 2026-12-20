@@ -35,7 +35,7 @@ class Sim:
     async def start(self, t0: float = 1_000_000.0) -> None:
         self.engine.bus.bind_loop(asyncio.get_running_loop())
         self.clock.freeze(t0)
-        self.engine.sessions.start()
+        self.engine.sessions.start(self.engine.config_mgr.config.model_dump(mode="json"))  # as the app does
         await asyncio.sleep(0)  # let session.started reach the chat service before the first stimulus
         self.engine.chat.room.reset()
 

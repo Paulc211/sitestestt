@@ -22,7 +22,13 @@ from engine.paths import DEFAULT_CONFIG
 
 
 async def run(
-    scenario: str, speed: float, activity: str, config: Path, quiet: bool = False, nights: int = 1
+    scenario: str,
+    speed: float,
+    activity: str,
+    config: Path,
+    quiet: bool = False,
+    nights: int = 1,
+    review: bool = False,
 ) -> dict:
     engine = Engine(config)
     if activity:
@@ -63,7 +69,7 @@ async def run(
     for night in range(1, nights + 1):
         if not quiet and nights > 1:
             print(f"\n===== NIGHT {night} =====")
-        engine.sessions.start()
+        engine.sessions.start(engine.config_mgr.config.model_dump(mode="json"))
         await asyncio.sleep(0)
         await engine.player.play(scenario, speed)
         await engine.player.wait()
@@ -73,6 +79,8 @@ async def run(
         memory_counts.append(ended.get("memory"))
         if not quiet and ended.get("memory"):
             print(f"--- memory after night {night}: {ended['memory']}")
+        if review and ended.get("id"):
+            print("\n" + engine.coach.markdown(await engine.coach.get(ended["id"])))
     ticker.cancel()
     d = engine.chat.director
     stats = {
@@ -111,11 +119,19 @@ def main() -> None:
     ap.add_argument("--activity", default="", choices=["", "low", "medium", "high"])
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--nights", type=int, default=1, help="play the scenario this many nights in a row")
+    ap.add_argument("--review", action="store_true", help="print the post-session review of each night (M7)")
     args = ap.parse_args()
     # Never write into the user's real data dir from a tool run.
     os.environ.setdefault("CHATTERBOX_DATA_DIR", tempfile.mkdtemp(prefix="chatterbox-scenario-"))
     out = asyncio.run(
-        run(args.scenario, args.speed, args.activity, Path(args.config), nights=max(1, args.nights))
+        run(
+            args.scenario,
+            args.speed,
+            args.activity,
+            Path(args.config),
+            nights=max(1, args.nights),
+            review=args.review,
+        )
     )
     print("\n--- stats ---")
     for k, v in out["stats"].items():
