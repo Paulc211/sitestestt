@@ -195,7 +195,118 @@ no reply. Checked here: at that point in the scripted night a plain statement is
 half of the runs; the Director's deliberate silence, not a fault. The validation line is now one
 with a crash and a question so the reply is visible. Real CPU/RSS numbers: next run.
 
-Remaining steps (D to G) are filled in as they are run.
+Third run, after the fixes (real numbers; the engine's own pid):
+
+| Phase | CPU | RSS |
+|---|---|---|
+| idle, no session | 0% of one core | 58.8 MB |
+| scripted night playing at 20x | 1.02% of one core | 59.5 MB |
+| idle after memory + review | 0% of one core | 59.9 MB |
+
+Engine up in 1466 ms. At 20x the engine did 13 minutes of stream in 40 s, so at real speed the
+busy figure is about 0.05% of one core. 49 messages, 5 moments, memory 7/2/8/2, review built
+(42/100 this run), overlay HTTP 200, no log warnings. Accents correct.
+
+### Step D, OBS overlay (2026-12-20, by the user, on the PC)
+
+Browser Source at `http://127.0.0.1:8711/overlay`, 1920x1080, over an Elgato HD60 X capture
+(console feed). Screenshot: `docs/images/validation-obs-overlay.webp`.
+
+- [x] Transparent over the capture, no black box; persona colours, key-moment card and a threaded
+      reply all render in OBS's Chromium.
+- [x] Cards appear as messages arrive; old ones fade, the stack does not grow.
+- [x] Scene switched away and back: recent messages return.
+- [x] Engine killed (Ctrl+C) and started again on the same data dir: the open session came back
+      paused and the overlay reconnected by itself, the source untouched.
+- [x] OBS Stats with the overlay running: 60.00 fps, 1.1 ms average render, 18 of 23,507 frames
+      missed to rendering lag (0.1%), 0 skipped to encoding lag, OBS CPU 2.6%, OBS memory 389 MB.
+- [ ] DevTools write-refusal check: not done by hand (covered by `tests/test_overlay.py`).
+
+Also seen: the per-launch token did its job. After the restart, the old token in the shell was
+refused with 401 until re-read from `engine.token`.
+
+### Step E, microphone (2026-12-20, by the user)
+
+`mic_bridge.ps1` with Windows' offline recognizer ("Microsoft Speech Recognizer 8.0 for Windows,
+English - US") on the default microphone (Elgato XLR Dock MK.2). First attempt failed on a script
+bug (the culture object was stored in a variable PowerShell treats as the `[string]` parameter
+`$Culture`, so it was flattened to text); fixed to select a `RecognizerInfo` directly.
+
+Result: the path works end to end. Two phrases were accepted and posted as live speech
+(`/api/say`, source `winspeech`), the clearest being "hello" at 0.47 confidence. The level meter
+showed a healthy signal. **Recognition quality is poor**: read-aloud sentences came back as word
+salad at 0.15 to 0.35 confidence. This recognizer is a stand-in for the plumbing test only; the
+product's speech-to-text is a Phase 2 decision (local model vs API, with costs). The bridge's own
+CPU was not measured.
+
+Typed input: a crash sentence with a question ("chat I just crashed into the tunnel again, is this
+controller cursed") was classified `crash` and answered in character by Chuy_505 and GhostOfTony,
+with DeeDee's running joke on top, then generic `speech`/`silence` fillers. The user's verdict:
+"doesn't really react like regular people, they're just saying random shit". That is the mock
+provider's ceiling, stated plainly: no model reads the words, so the room answers the category of
+what was said, never the sentence. It is the central finding of this phase for the Phase 2
+discussion, not a defect in the plumbing.
+
+### Step F, real session with the game
+
+Not run. The user's game reaches the PC as a capture-card feed (the screenshot shows a PlayStation
+screen through an Elgato HD60 X; to be confirmed), so the game itself does not compete with the
+engine for PC resources, and the engine's measured footprint (0% idle, about 60 MB) makes the
+"alongside GTA and OBS" question moot for Phase 1. A 10 to 15 minute session with typed lines is
+still worth doing once a real chat model is in, when "does the room feel like a room" has a
+meaningful answer.
+
+### Step G, milestone report
+
+See "Milestone report" below.
+
+## Milestone report (2026-12-20)
+
+**What worked on the PC.** Install from scratch with `setup.ps1` (Python 3.13 venv, engine,
+desktop extras incl. WebView2, UI build). Test suite: 165 passed, 1 skipped. Engine start in
+about 1.4 s, headless, loopback only, no firewall prompt. Session start, scripted night, typed
+speech, `/api/say`, session end, memory consolidation, review build, budget ledger with simulated
+spend, review markdown export. Crash recovery (killed engine, session recovered paused). Per-launch
+token enforcement. OBS overlay: transparent, live, fading, scene-switch safe, reconnects after an
+engine restart, negligible cost in OBS (60 fps, 1.1 ms render, 2.6% OBS CPU). Microphone path from
+Windows' recognizer through the bridge into the room.
+
+**What failed and was fixed** (all in this branch, all documented above):
+
+| Found | Kind | Fix |
+|---|---|---|
+| Network guard blind to asyncio connects on Windows (Proactor loop) | application, safety | second hook on `IocpProactor.connect`; stand-in test |
+| `--port` other than 8711 refused every request as a foreign host | application, security | policy follows the bound port; regression test |
+| Ctrl+C printed a traceback in headless mode | application, cosmetic | caught; one-line exit |
+| Two tests assumed POSIX paths / playwright present | tests | `as_posix()`; skip unless playwright resolves |
+| `validate.ps1` helper named `R` (built-in alias) | script | renamed; trap stops the engine on failure |
+| `validate.ps1` measured the venv launcher, not the engine | script | sample the pid from `/api/health` |
+| JSON decoded as Latin-1 by PowerShell 5.1 | script | decode bytes as UTF-8; UTF-8 request bodies |
+| `mic_bridge.ps1` culture variable collided with its own parameter | script | select `RecognizerInfo` directly |
+| `setup.ps1` rebuilt the UI and dirtied the tree | script | use committed `ui/dist` unless `-RebuildUI` |
+
+**Measurements.** Engine: 0% CPU idle, 1.0% of one core while playing a night at 20x (about 0.05%
+at real speed), 59 to 60 MB RSS throughout, +1 MB after memory and review. OBS with the overlay:
+60 fps, 1.1 ms render, 0.1% missed frames, 0 encoder skips, 2.6% CPU, 389 MB. Test suite 4 min 39 s
+on the PC vs 22 s on Linux (not investigated; does not affect the app).
+
+**Microphone and OBS status.** OBS: validated by the user on the PC, all checklist items but the
+manual DevTools check. Microphone: path validated; recognition quality unusable for the product
+(expected; Windows' offline recognizer is a test harness). Real speech-to-text is Phase 2.
+
+**Remaining manual tests.** A real session with the game on screen (step F), best done once a real
+chat model is in. The bridge's CPU. Confirming the console-via-capture-card setup, which decides how
+gameplay vision will look at the game later (the OBS capture feed rather than a PC game window).
+
+**Still mocked.** All six AI roles. OBS replay-buffer saves (logged only). Gameplay vision (does
+not exist). Real spend: $0.
+
+**Ready for the next milestone?** Yes, with one caveat that is the point of the next discussion.
+The machinery (Director, pacing, memory, overlay, review, budget gate, security) runs on the target
+PC within budget and footprint. What it cannot do with mocks is answer a sentence, and the user felt
+that immediately. The next milestone is therefore the provider decision: which real chat model, local
+or API, at what cost per session, behind the existing gateway and budget gate. Nothing is activated,
+purchased or downloaded until that is approved separately.
 
 ## Rehearsal on Linux (2026-12-20)
 
