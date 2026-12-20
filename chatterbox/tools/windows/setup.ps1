@@ -1,5 +1,5 @@
 # CHATTERBOX - Windows setup for the validation phase.
-#   powershell -ExecutionPolicy Bypass -File .\tools\windows\setup.ps1 [-RunTests] [-SkipDesktop]
+#   powershell -ExecutionPolicy Bypass -File .\tools\windows\setup.ps1 [-RunTests] [-SkipDesktop] [-RebuildUI]
 #
 # What it does: finds Python 3.11+, creates .venv, installs the engine and test tools from PyPI,
 # tries the optional desktop extras (native window, OBS client, sound device), builds the UI if
@@ -9,7 +9,8 @@
 
 param(
   [switch]$RunTests,
-  [switch]$SkipDesktop
+  [switch]$SkipDesktop,
+  [switch]$RebuildUI
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # tools\windows -> chatterbox
@@ -54,12 +55,15 @@ if (-not $SkipDesktop) {
 }
 
 $npm = Get-Command npm -ErrorAction SilentlyContinue
-if ($npm) {
+$haveDist = Test-Path (Join-Path $root "ui\dist\index.html")
+if ($haveDist -and -not $RebuildUI) {
+  # The committed build is what was tested; rebuilding here only dirties the git tree (seen on the first
+  # Windows run: different asset hashes). Pass -RebuildUI after changing ui\src.
+  Write-Host "Using the committed UI build in ui\dist (pass -RebuildUI to rebuild with npm)"
+} elseif ($npm) {
   Write-Host "npm found: building the UI"
   Push-Location (Join-Path $root "ui")
   try { npm install --silent; npm run build --silent } finally { Pop-Location }
-} elseif (Test-Path (Join-Path $root "ui\dist\index.html")) {
-  Write-Host "npm not found: using the committed UI build in ui\dist (fine for validation)"
 } else {
   Write-Host "No npm and no ui\dist: the engine will run but the app page will be missing. Install Node 20+ or pull the committed build." -ForegroundColor Yellow
 }

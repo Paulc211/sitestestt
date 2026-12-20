@@ -72,7 +72,8 @@ def test_only_gateway_and_app_import_provider_implementations():
 
 
 def test_socket_module_only_used_by_netguard():
-    users = [str(p.relative_to(ROOT)) for p in ENGINE.rglob("*.py") if "socket" in _imports(p)]
+    # as_posix: on Windows relative_to gives backslashes (found on the Windows validation run)
+    users = [p.relative_to(ROOT).as_posix() for p in ENGINE.rglob("*.py") if "socket" in _imports(p)]
     assert users == ["engine/safety/netguard.py"], users
 
 
@@ -97,6 +98,34 @@ def test_netguard_blocks_outbound_outside_gateway_scope():
 async def test_netguard_blocks_asyncio_connections_too():
     with pytest.raises(netguard.OutboundBlocked):
         await asyncio.wait_for(asyncio.open_connection("192.0.2.1", 443), timeout=2)
+
+
+def test_netguard_wraps_a_proactor_style_connect():
+    """Windows' IocpProactor.connect bypasses socket.connect (seen on the Windows run). The wrapper
+    netguard installs there is exercised here on a stand-in class, so the check runs on every platform."""
+    calls = []
+
+    class FakeProactor:
+        def connect(self, conn, address):
+            calls.append(address)
+            return "future"
+
+    saved = (netguard._orig_proactor_connect, netguard._proactor_cls)
+    netguard._orig_proactor_connect = netguard._proactor_cls = None
+    try:
+        netguard.guard_proactor(FakeProactor)
+        s = socket.socket()
+        try:
+            with pytest.raises(netguard.OutboundBlocked):
+                FakeProactor().connect(s, ("192.0.2.1", 443))
+            assert FakeProactor().connect(s, ("127.0.0.1", 8711)) == "future"
+            with netguard.gateway_scope():
+                assert FakeProactor().connect(s, ("192.0.2.1", 443)) == "future"
+        finally:
+            s.close()
+        assert calls == [("127.0.0.1", 8711), ("192.0.2.1", 443)]
+    finally:
+        netguard._orig_proactor_connect, netguard._proactor_cls = saved
 
 
 def test_netguard_allows_loopback_and_gateway_scope(monkeypatch):

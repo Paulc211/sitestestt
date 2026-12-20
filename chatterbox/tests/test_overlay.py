@@ -59,7 +59,31 @@ def test_overlay_socket_is_read_only(config_path):
             assert msg["data"]["handle"] and msg["data"]["color"].startswith("#")
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node + playwright (the live check runs it)")
+def _playwright_available() -> bool:
+    """node present and `require('playwright')` resolvable (ui/node_modules or NODE_PATH). On the
+    Windows PC node exists without playwright, so checking node alone was not enough."""
+    if shutil.which("node") is None:
+        return False
+    env = {
+        **os.environ,
+        "NODE_PATH": os.pathsep.join(
+            p for p in (str(ROOT / "ui" / "node_modules"), os.environ.get("NODE_PATH", "")) if p
+        ),
+    }
+    try:
+        r = subprocess.run(
+            ["node", "-e", "require.resolve('playwright')"],
+            env=env,
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
+@pytest.mark.skipif(not _playwright_available(), reason="needs node + playwright (the live check runs it)")
 def test_overlay_renders_transparent_in_chromium(config_path, tmp_path):
     """Real browser: the page background is fully transparent and a message card is drawn."""
     import uvicorn

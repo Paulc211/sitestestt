@@ -139,7 +139,26 @@ and the step F table and review. Anything that failed goes in with its console o
 
 ## Results
 
-Filled in when the reports come back.
+### Step A, first run on the PC (2026-12-20)
+
+Windows 11 PC "Paulos_PC", Python 3.13.7, Node 25.2.1 present. Install, desktop extras and UI build
+all succeeded. Tests: **162 passed, 3 failed**. The failures:
+
+| Test | Cause | Kind | Fix |
+|---|---|---|---|
+| `test_socket_module_only_used_by_netguard` | compared a Windows path with backslashes to a POSIX string | test bug | `as_posix()` |
+| `test_netguard_blocks_asyncio_connections_too` | **real gap**: asyncio's `ProactorEventLoop` (Windows default) connects through `IocpProactor.connect` → `ConnectEx`, never calling `socket.connect`, so the guard did not see asyncio connections on Windows. The M2 report had listed this as unverified. | application (safety) | `netguard.install()` also wraps `IocpProactor.connect` on Windows; wrapper exercised on every platform by a new stand-in test |
+| `test_overlay_renders_transparent_in_chromium` | skipped only when `node` is missing; the PC has node but not playwright | test environment | skip unless `require('playwright')` resolves |
+
+The one application change is in `engine/safety/netguard.py` and only adds a second hook on
+Windows; the socket wrapper, scope rules and behaviour elsewhere are unchanged. In Phase 1 nothing
+opens an outbound connection anyway (mock providers), so the gap had no effect on the validation
+runs; it matters for Phase 2 and is closed before then.
+
+Also seen: `setup.ps1` rebuilt the UI because npm was present, producing different asset hashes and
+a dirty git tree. It now uses the committed build unless `-RebuildUI` is passed.
+
+Remaining steps (B to G) are filled in as they are run.
 
 ## Rehearsal on Linux (2026-12-20)
 
