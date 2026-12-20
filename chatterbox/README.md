@@ -15,7 +15,7 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 | `tests/` | pytest suite (run before every milestone review) |
 | `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `10` milestone reports, `11` Windows/OBS validation, `adr/` decisions, `obs-setup.md` |
 | `scenarios/` | Scripted sessions (speech + scene events) for the ScenarioPlayer: a normal night and a rough one for the review to compare |
-| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats; `--nights N` for memory, `--review` for the coaching review), `windows/` PowerShell scripts for the validation phase |
+| `tools/` | `cost_model.py`, `phase2_costs.py` (Phase 2 provider options priced per session and month), `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats; `--nights N` for memory, `--review` for the coaching review), `windows/` PowerShell scripts for the validation phase |
 | `mockup/` | Source of the UI mockup canvas |
 
 ## Quick start on the Windows PC (validation phase)
@@ -28,6 +28,8 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 ```
 
 Steps, OBS checklist, microphone test and what to report: `docs/11-windows-validation.md`.
+
+Phase 2 (real chat model and speech-to-text) is a pending decision, nothing activated: options, costs against the $2/$25 budget and the recommendation are in `docs/12-phase2-provider-decision.md`.
 
 ## Quick start (development)
 
