@@ -10,9 +10,9 @@ function Section($t) { Add ""; Add ("=== " + $t + " ===") }
 
 Section "SYSTEM"
 $os = Get-CimInstance Win32_OperatingSystem
-Add ("Windows: " + $os.Caption + " build " + $os.BuildNumber + " · RAM " + [math]::Round($os.TotalVisibleMemorySize / 1MB, 1) + " GB")
+Add ("Windows: " + $os.Caption + " build " + $os.BuildNumber + " - RAM " + [math]::Round($os.TotalVisibleMemorySize / 1MB, 1) + " GB")
 $cpu = Get-CimInstance Win32_Processor
-Add ("CPU: " + $cpu.Name + " · " + $cpu.NumberOfCores + " cores / " + $cpu.NumberOfLogicalProcessors + " threads")
+Add ("CPU: " + $cpu.Name + " - " + $cpu.NumberOfCores + " cores / " + $cpu.NumberOfLogicalProcessors + " threads")
 Get-CimInstance Win32_VideoController | ForEach-Object { Add ("GPU: " + $_.Name) }
 Add ("Project: " + $root)
 
@@ -40,13 +40,13 @@ if (-not $wv) { $wv = (Get-ItemProperty "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Cli
 Add ("WebView2 runtime (native window): " + $(if ($wv) { $wv } else { "not found; use run.ps1 -Headless and your browser" }))
 
 Section "MICROPHONE / SPEECH"
-Get-CimInstance Win32_SoundDevice | ForEach-Object { Add ("sound device: " + $_.Name + " · " + $_.Status) }
+Get-CimInstance Win32_SoundDevice | ForEach-Object { Add ("sound device: " + $_.Name + " - " + $_.Status) }
 Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | ForEach-Object { Add ("audio endpoint: " + $_.FriendlyName) }
 try {
   Add-Type -AssemblyName System.Speech
   $recs = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
   if ($recs.Count -eq 0) { Add "Windows Speech recognizers: none installed (Settings > Time & language > Speech)" }
-  foreach ($r in $recs) { Add ("Windows Speech recognizer: " + $r.Culture.Name + " · " + $r.Description) }
+  foreach ($r in $recs) { Add ("Windows Speech recognizer: " + $r.Culture.Name + " - " + $r.Description) }
   try {
     $eng = New-Object System.Speech.Recognition.SpeechRecognitionEngine
     $eng.SetInputToDefaultAudioDevice()
