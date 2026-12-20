@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   paused_at REAL,                 -- set while paused
   paused_s REAL DEFAULT 0,        -- total paused time, excluded from the session's duration
   ended_reason TEXT,              -- user | replaced | engine stopped | ...
-  summary TEXT                    -- JSON written at end: messages, moments, spend, duration
+  summary TEXT,                   -- JSON written at end: messages, moments, spend, duration
+  night INTEGER,                  -- ordinal of this session (1 = first night ever)
+  consolidated_at REAL            -- when the memory pass ran for this session
 );
 
 CREATE TABLE IF NOT EXISTS transcript_segments (
@@ -40,7 +42,8 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   role TEXT,                      -- chat.default | chat.keymoment
   reply_to INTEGER,               -- chat_messages.id this message answers (threads)
   addressed_to TEXT,              -- persona id or 'streamer'
-  key_moment TEXT                 -- set when the Director promoted the beat (death, crash_streak, ...)
+  key_moment TEXT,                -- set when the Director promoted the beat (death, crash_streak, ...)
+  topic TEXT                      -- stance clashes: the topic argued (elegy, cops, ...)
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -52,6 +55,7 @@ CREATE TABLE IF NOT EXISTS events (
   data TEXT                       -- JSON
 );
 
+-- M1 tables kept for compatibility; M6 reads and writes `memories` instead.
 CREATE TABLE IF NOT EXISTS facts (
   id INTEGER PRIMARY KEY,
   subject TEXT NOT NULL,          -- streamer | persona:<id> | game
@@ -82,16 +86,46 @@ CREATE TABLE IF NOT EXISTS moments (
   title TEXT NOT NULL,
   reaction_score REAL DEFAULT 0,
   marked_by TEXT,                 -- user | director
-  replay_saved INTEGER DEFAULT 0
+  replay_saved INTEGER DEFAULT 0,
+  kind TEXT,                      -- death | win | crash_streak | comeback | wanted | clip
+  place TEXT,                     -- room context when it happened (for lore phrasing)
+  car TEXT
 );
+
+-- M6: what the audience remembers across nights. Every row is something a persona can bring up.
+CREATE TABLE IF NOT EXISTS memories (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,             -- lore | promise | joke | stance_clash | stat
+  text TEXT NOT NULL,             -- a noun phrase a line can quote ("the three crashes in Vinewood")
+  topic TEXT,                     -- motif id, stance topic, promise key, stat name
+  persona_id TEXT,                -- owner / first voice (jokes, stances); NULL = the whole room
+  participants TEXT,              -- JSON list of persona ids who were there or reacted
+  origin_session TEXT,            -- session that created it (lore, promise)
+  night INTEGER,                  -- night it happened / first appeared
+  created_at REAL NOT NULL,
+  updated_at REAL NOT NULL,
+  last_used_at REAL,
+  times_used INTEGER DEFAULT 0,
+  count INTEGER DEFAULT 1,        -- jokes: all-time hits; stance_clash: rounds; stat: the value
+  strength REAL DEFAULT 0.5,      -- how worth bringing up (reaction score, recurrence)
+  forgotten INTEGER DEFAULT 0,
+  source TEXT DEFAULT 'local',    -- local (rules) | llm:<provider> (Phase 2)
+  data TEXT                       -- JSON: kept, place, car, nights seen, ...
+);
+CREATE INDEX IF NOT EXISTS idx_memories_kind ON memories(kind, forgotten);
+CREATE INDEX IF NOT EXISTS idx_memories_session ON memories(origin_session);
 
 CREATE TABLE IF NOT EXISTS relationships (
   id INTEGER PRIMARY KEY,
-  a TEXT NOT NULL,                -- persona id or 'streamer'
-  b TEXT NOT NULL,
-  dynamic TEXT NOT NULL,          -- short description, e.g. "argue about tacos"
+  a TEXT NOT NULL,                -- persona id
+  b TEXT NOT NULL,                -- persona id or 'streamer'
+  dynamic TEXT NOT NULL,          -- seed kind from the voice bible (rival, ally, ...) or 'talks to'
   strength REAL DEFAULT 0.5,
   updated_at REAL NOT NULL,
+  note TEXT,                      -- seed note from the voice bible
+  interactions INTEGER DEFAULT 0, -- messages a addressed to b, all nights
+  shared_nights INTEGER DEFAULT 0,-- nights both spoke (persona->streamer: nights a attended)
+  last_session TEXT,
   UNIQUE(a, b, dynamic)
 );
 

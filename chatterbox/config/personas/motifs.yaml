@@ -1,0 +1,13 @@
+# Running-joke motifs. Consolidation counts how often the streamer says these across all nights;
+# the `joke` lines in each bank quote {joke} (the label) and {count} (the all-time total).
+# The audience only brings a motif up once it has come up at least twice.
+motifs:
+  - {id: pole, label: "the pole", trigger: crash, keywords: ["pole", "the post"]}
+  - {id: wall, label: "the wall", trigger: crash, keywords: ["wall"]}
+  - {id: lag, label: "the famous lag", trigger: crash, keywords: ["lag", "physics", "game's fault", "games fault", "the game is broken"]}
+  - {id: one_more, label: "one more", trigger: speech, keywords: ["one more"]}
+  - {id: the_plan, label: "the plan", trigger: speech, keywords: ["the plan", "plan b", "plan is"]}
+  - {id: tunnel, label: "the tunnel", trigger: death, keywords: ["tunnel"]}
+  - {id: new_controller, label: "the new controller", trigger: question, keywords: ["controller"]}
+  - {id: same_street, label: "the same street", trigger: crash, keywords: ["same street", "same corner", "same spot"]}
+  - {id: backup, label: "backup for a parking ticket", trigger: cop, keywords: ["backup", "parking ticket"]}

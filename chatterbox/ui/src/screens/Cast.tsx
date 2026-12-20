@@ -64,7 +64,7 @@ function PersonaCard({ p, expanded, onToggle, onPatch }: CardProps) {
             <span className="text-xs text-dim">{p.archetype}</span>
           </div>
           <div className="text-xs text-muted truncate">
-            {p.bank_size} lines · {es > 0 ? `${Math.round((es / p.bank_size) * 100)}% Spanish/Spanglish` : 'English only'} · {p.session.messages} said this session
+            {p.bank_size} lines · {es > 0 ? `${Math.round((es / p.bank_size) * 100)}% Spanish/Spanglish` : 'English only'} · {p.session.messages} said this session{p.nights ? ` · ${p.nights} night${p.nights === 1 ? '' : 's'} attended` : ''}
           </div>
         </div>
         <span className="flex-1" />
@@ -95,11 +95,27 @@ function PersonaCard({ p, expanded, onToggle, onPatch }: CardProps) {
             <div>
               <div className="text-xs text-dim mb-1">relationships</div>
               <ul className="text-xs flex flex-col gap-0.5">
-                {p.relationships.map((r) => (
-                  <li key={r.to}><span className="text-muted">{r.to}</span> · {r.kind} · <span className="text-dim">{r.note}</span></li>
-                ))}
+                {p.relationships.map((r) => {
+                  const h = p.history?.[r.to]
+                  return (
+                    <li key={r.to}>
+                      <span className="text-muted">{r.to}</span> · {r.kind} · <span className="text-dim">{r.note}</span>
+                      {h && (h.interactions > 0 || h.shared_nights > 0) && <span className="text-accent"> · {h.interactions} exchanges over {h.shared_nights} night{h.shared_nights === 1 ? '' : 's'}</span>}
+                    </li>
+                  )
+                })}
               </ul>
             </div>
+            {p.opinions?.length > 0 && (
+              <div>
+                <div className="text-xs text-dim mb-1">opinions they hold for good</div>
+                <ul className="text-xs flex flex-col gap-0.5">
+                  {p.opinions.map((o) => (
+                    <li key={o.topic}><span className="text-muted">{o.topic.replace('_', ' ')}</span> · <span className={o.side === 'for' ? 'text-ok' : 'text-warn'}>{o.side}</span> · “{o.stance}”</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div>
               <div className="text-xs text-dim mb-1">interests</div>
               <div className="flex flex-wrap gap-1">

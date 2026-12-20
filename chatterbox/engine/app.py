@@ -23,6 +23,8 @@ from engine.chat.service import ChatService
 from engine.director.clock import StreamClock
 from engine.inputs.scenario_player import ScenarioError, ScenarioPlayer, list_scenarios
 from engine.integrations.obs import make_obs
+from engine.memory.consolidate import Consolidator
+from engine.memory.recall import Recall
 from engine.memory.store import MemoryStore
 from engine.paths import DEFAULT_CONFIG, DEFAULT_PRICING, UI_DIST, data_dir
 from engine.personas.banter import Context
@@ -64,8 +66,26 @@ class Engine:
         self.gateway = ProviderGateway(self.registry, self.pricing, self.gate, self.config_mgr, self.bus)
         self.cast = load_cast(PERSONAS_DIR)
         self.clock = StreamClock()  # stream time: runs faster when a scenario plays faster
+        self.recall = Recall(
+            self.store, self.cast, self.clock.now, lambda: self.config_mgr.config.memory, self.sessions.night
+        )
+        self.consolidator = Consolidator(
+            self.store,
+            self.cast,
+            lambda: self.config_mgr.config.memory,
+            gateway=self.gateway,
+            gate=self.gate,
+            nickname=lambda: self.config_mgr.config.profile.nickname,
+        )
         self.chat = ChatService(
-            self.bus, self.gateway, self.gate, self.sessions, self.cast, self.store, clock=self.clock
+            self.bus,
+            self.gateway,
+            self.gate,
+            self.sessions,
+            self.cast,
+            self.store,
+            clock=self.clock,
+            recall=self.recall,
         )
         self.chat.apply_config(cfg)
         self.player = ScenarioPlayer(self.bus, self.clock)
@@ -138,7 +158,24 @@ class Engine:
         await self.chat.drain()
         summary = self.session_summary()
         sid = self.sessions.end(reason, summary)
-        return {"id": sid, "state": "ended", "summary": summary}
+        memory = None
+        if sid and self.config_mgr.config.memory.consolidate_on_end:
+            memory = await self.consolidate(sid)
+        return {"id": sid, "state": "ended", "summary": summary, "memory": memory}
+
+    async def consolidate(self, sid: str) -> dict[str, Any]:
+        """The memory pass for one ended session (idempotent). See engine/memory/consolidate.py."""
+        try:
+            digest = await self.consolidator.run(sid)
+        except Exception:
+            log.exception("memory consolidation failed for %s", sid)
+            await self.bus.publish(Event(type="memory.failed", data={"session": sid}, source="memory"))
+            raise
+        counts = digest.counts()
+        await self.bus.publish(
+            Event(type="memory.consolidated", data={"session": sid, **counts}, source="memory")
+        )
+        return counts
 
     async def mark_clip(self, title: str | None = None, by: str = "user") -> dict[str, Any]:
         """A clip-worthy moment: a `moments` row plus a replay-save request to the OBS client.
@@ -150,8 +187,18 @@ class Engine:
             raise HTTPException(409, "no session")
         title = (title or "").strip()[:120] or f"clip at {time.strftime('%H:%M:%S')}"
         cur = self.store.connect().execute(
-            "INSERT INTO moments (session_id, ts, title, reaction_score, marked_by) VALUES (?,?,?,?,?)",
-            (sid, self.clock.now(), title, round(self.chat.room.heat, 3), by),
+            "INSERT INTO moments (session_id, ts, title, reaction_score, marked_by, kind, place, car) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (
+                sid,
+                self.clock.now(),
+                title,
+                round(self.chat.room.heat, 3),
+                by,
+                "clip",
+                self.chat.room.place,
+                self.chat.room.car,
+            ),
         )
         mid = int(cur.lastrowid) if cur.lastrowid else None
         result = await self.obs.save_replay_buffer(title, mid)
@@ -235,14 +282,22 @@ class Engine:
             "scenario": self.player.info(),
             "obs": self.obs.status(),
             "overlay": {"url": f"http://{cfg.app.host}:{cfg.app.port}/overlay", **cfg.overlay.model_dump()},
+            "memory": self.recall.summary(),
         }
 
     def cast_payload(self) -> list[dict[str, Any]]:
         stats = self.chat.persona_stats()
+        history = {(r["a"], r["b"]): r for r in self.recall.relationships()}
         out = []
         for p in self.cast:
             d = p.public()
             d["session"] = stats.get(p.id, {"last_spoke_at": None, "messages": 0})
+            d["nights"] = self.recall.persona_nights(p.id)
+            d["history"] = {
+                b: {k: r[k] for k in ("strength", "interactions", "shared_nights")}
+                for (a, b), r in history.items()
+                if a == p.id
+            }
             out.append(d)
         return out
 
@@ -377,6 +432,97 @@ def create_app(
     async def new_session(body: dict[str, Any] | None = None) -> dict[str, Any]:
         """M2 name, kept: ends the current session (if any) and starts a new one."""
         return await engine.start_session((body or {}).get("game"))
+
+    # -- memory (M6) -------------------------------------------------------
+    @app.get("/api/memory")
+    async def memory_list(
+        kind: str | None = None,
+        persona: str | None = None,
+        q: str | None = None,
+        forgotten: bool = False,
+        n: int = 200,
+    ) -> list[dict[str, Any]]:
+        return [m.public() for m in engine.recall.list(kind, persona, q, forgotten, min(max(n, 1), 1000))]
+
+    @app.get("/api/memory/summary")
+    async def memory_summary() -> dict[str, Any]:
+        return engine.recall.summary()
+
+    @app.get("/api/memory/relationships")
+    async def memory_relationships() -> list[dict[str, Any]]:
+        return engine.recall.relationships()
+
+    @app.put("/api/memory/{mid}")
+    async def memory_edit(mid: int, body: dict[str, Any]) -> dict[str, Any]:
+        if engine.recall.get(mid) is None:
+            raise HTTPException(404, "no such memory")
+        text = body.get("text")
+        if text is not None and not str(text).strip():
+            raise HTTPException(422, "text must not be empty")
+        strength = body.get("strength")
+        try:
+            m = engine.recall.edit(
+                mid,
+                str(text) if text is not None else None,
+                float(strength) if strength is not None else None,
+            )
+        except (TypeError, ValueError) as e:
+            raise HTTPException(422, "strength must be a number") from e
+        await engine.bus.publish(
+            Event(type="memory.changed", data={"memory_id": mid, "action": "edit"}, source="memory")
+        )
+        return m.public() if m else {}
+
+    @app.delete("/api/memory/{mid}")
+    async def memory_forget(mid: int, hard: bool = False) -> dict[str, Any]:
+        """Forget everywhere: Recall stops returning it and any planned line with it is skipped."""
+        if not engine.recall.forget(mid, hard):
+            raise HTTPException(404, "no such memory")
+        await engine.bus.publish(
+            Event(
+                type="memory.changed",
+                data={"memory_id": mid, "action": "delete" if hard else "forget"},
+                source="memory",
+            )
+        )
+        return {"ok": True, "memory_id": mid, "hard": hard}
+
+    @app.post("/api/memory/{mid}/restore")
+    async def memory_restore(mid: int) -> dict[str, Any]:
+        if not engine.recall.restore(mid):
+            raise HTTPException(404, "no such memory")
+        await engine.bus.publish(
+            Event(type="memory.changed", data={"memory_id": mid, "action": "restore"}, source="memory")
+        )
+        return {"ok": True, "memory_id": mid}
+
+    @app.post("/api/memory/forget")
+    async def memory_forget_many(body: dict[str, Any] | None = None) -> dict[str, Any]:
+        """{"session": id} forgets one night's memories; {"all": true} forgets everything (hard: true deletes)."""
+        body = body or {}
+        hard = bool(body.get("hard", False))
+        if body.get("all"):
+            n = engine.recall.forget_all(hard)
+        elif body.get("session"):
+            n = engine.recall.forget_session(str(body["session"]), hard)
+        else:
+            raise HTTPException(422, "send {session: id} or {all: true}")
+        await engine.bus.publish(
+            Event(type="memory.changed", data={"action": "forget_many", "count": n}, source="memory")
+        )
+        return {"ok": True, "count": n, "hard": hard}
+
+    @app.post("/api/memory/consolidate/{sid}")
+    async def memory_consolidate(sid: str, force: bool = False) -> dict[str, Any]:
+        """Run (or re-run) the memory pass for an ended session. Idempotent; `force` re-runs a done one."""
+        row = engine.store.connect().execute("SELECT state FROM sessions WHERE id=?", (sid,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "no such session")
+        if sid == engine.sessions.current_id:
+            raise HTTPException(409, "end the session first")
+        if engine.consolidator.consolidated(sid) and not force:
+            raise HTTPException(409, "already consolidated; use ?force=true to run again")
+        return await engine.consolidate(sid)
 
     # -- cast ------------------------------------------------------------
     @app.get("/api/cast")

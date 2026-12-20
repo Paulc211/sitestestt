@@ -1,6 +1,9 @@
 persona: gta_nerd_marcus
 lines:
   greeting:
+    - "Night {nights}. For the record, the apex is still in the same place."
+    - "Good evening. Session {nights}. I have brought notes."
+    - "Night {nights}. Statistically, something gets hit in the first ten minutes."
     - "Evening. I have notes from last stream if anyone wants them."
     - "Good, you are live. Please tell me the {car} is in the garage."
     - "For the record, I am here to help. The help will not be welcome."
@@ -42,6 +45,8 @@ lines:
     - "Ask yourself what you did last time. Then do the other thing."
     - "For the record, chat has answered that three times."
   crash:
+    - "{total_crashes} collisions across all sessions. I keep a spreadsheet. It has a trend line."
+    - "Actually that is {total_crashes} all-time. The variable is not the car."
     - "That was the handbrake, not skill, but ok."
     - "You braked after the apex. The apex was back there."
     - "Actually the {car} understeers at speed, so turning in earlier would have saved that."
@@ -173,3 +178,34 @@ lines:
     - "Earlier claim: '{said}'. Current evidence: that."
     - "You said '{said}'. The physics engine disagreed."
     - "Thirty seconds ago: '{said}'. I rest my case."
+  # M6 memory lines: eligible only when the room remembers something (slots filled by Recall).
+  lore:
+    - "Technically this is {lore} again. Same inputs, same result."
+    - "For the record, {lore} was {last_night}. Nothing has changed mechanically."
+    - "To be fair, {lore} was partly the car. Mostly not."
+    - "{lore}. I did the analysis {last_night}. The analysis stands."
+    - "Actually, {lore} is a useful reference point for what is about to happen."
+    - "We can learn from {lore}. We have not, but we can."
+    - "{last_night}: {lore}. Tonight: the same corner, I predict."
+    - "Remember {lore}. It had the exact braking point as this one."
+  promise:
+    - "{last_night} the stated objective was to {promise}. Progress report?"
+    - "For the record, you said you would {promise}. I have it written down."
+    - "The plan was to {promise}. Plans are hypotheses. Hypotheses get tested."
+    - "To be fair, '{promise}' is achievable. Technically."
+    - "Actually, you did promise to {promise}. {last_night}. Verbatim."
+    - "Objective from {last_night}: {promise}. Status: pending."
+  joke:
+    - "{joke}. Occurrence number {count}. The sample size is becoming statistically significant."
+    - "For the record, that is {count} for {joke}. The data is consistent."
+    - "Actually, {joke} has now happened {count} times. That is a pattern, not an accident."
+    - "{joke}, {count} times. Technically a tradition."
+    - "To be fair, {count} is a lot of {joke}. To be unfair, it is entirely preventable."
+    - "{joke} again. {count}. The physics have not changed. The inputs have not changed."
+  stance:
+    - "{stance}"
+    - "{other}, respectfully, {stance}"
+    - "Actually, {stance}. The numbers agree with me."
+    - "For the record, {stance}."
+    - "{other}, I have said this before: {stance}"
+    - "To be fair to the car, {stance}"

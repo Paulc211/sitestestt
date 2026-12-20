@@ -13,6 +13,7 @@ The ChatService performs; the Director decides (engine/director/director.py).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import re
@@ -24,8 +25,9 @@ from engine.budget.gate import BudgetExceeded, BudgetGate
 from engine.budget.governor import paid_calls_allowed
 from engine.bus import Event, EventBus
 from engine.director.clock import StreamClock
-from engine.director.director import SCENE_TRIGGERS, Beat, Director, Stimulus
+from engine.director.director import SALIENCE, SCENE_TRIGGERS, Beat, Director, Stimulus
 from engine.director.room import RoomMessage, RoomState
+from engine.memory.recall import MEMORY_TRIGGER, Recall
 from engine.memory.store import MemoryStore
 from engine.personas.banter import BanterEngine, Context, Pick
 from engine.personas.model import Cast, Persona
@@ -178,6 +180,7 @@ class ChatService:
         banter: BanterEngine | None = None,
         clock: StreamClock | None = None,
         seed: int | None = None,
+        recall: Recall | None = None,
     ) -> None:
         self.bus, self.gateway, self.gate, self.sessions, self.cast, self.store = (
             bus,
@@ -192,9 +195,20 @@ class ChatService:
         self.rng = random.Random(seed)
         self.banter = banter or BanterEngine(cast, clock=self.clock, rng=random.Random(seed))
         self.room = RoomState(self.clock)
+        self.recall = recall
         self.director = Director(
-            cast, self.banter, self.room, lambda: self.cfg.director, self.clock, random.Random(seed)
+            cast,
+            self.banter,
+            self.room,
+            lambda: self.cfg.director,
+            self.clock,
+            random.Random(seed),
+            recall=recall,
+            memory_cfg=lambda: self.cfg.memory,
         )
+        self.director.session_id = lambda: self.sessions.current_id
+        self.director.on_held_moment = self._record_moment
+        self.opened = False  # the first words of a night get an opening beat
         self.tasks: set[asyncio.Task] = set()
         self.local_replies = 0
         self.provider_replies = 0
@@ -218,9 +232,32 @@ class ChatService:
 
     def _on_session(self, ev: Event) -> None:
         self.room.reset()
+        self.opened = False
+        if self.recall:
+            self.recall.reset_session()
 
     def _on_resume(self, ev: Event) -> None:
         self.room.streamer_last_speech_ts = self.clock()  # the quiet timer starts over after a pause
+
+    def _record_moment(self, km: Any) -> int | None:
+        """A key moment row, whether or not the room got to react to it."""
+        if not self.sessions.current_id:
+            return None
+        cur = self.store.connect().execute(
+            "INSERT INTO moments (session_id, ts, title, reaction_score, marked_by, kind, place, car) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (
+                self.sessions.current_id,
+                self.clock(),
+                km.title,
+                km.score,
+                "director",
+                km.kind,
+                self.room.place,
+                self.room.car,
+            ),
+        )
+        return int(cur.lastrowid) if cur.lastrowid else None
 
     def _spawn(self, coro: Any) -> None:
         task = asyncio.create_task(coro)
@@ -270,6 +307,12 @@ class ChatService:
         trigger, extra = classify(text)
         r = self.room
         r.streamer_last_speech_ts = self.clock()
+        if self.sessions.current_id and text.strip():
+            # The transcript is what memory consolidation and the review read; typed, scenario or STT alike.
+            self.store.connect().execute(
+                "INSERT INTO transcript_segments (session_id, ts, text, language, source) VALUES (?,?,?,?,?)",
+                (self.sessions.current_id, self.clock(), text.strip(), ev.data.get("language"), ev.source),
+            )
         if extra.get("car"):
             r.car = extra["car"]
         if extra.get("place"):
@@ -279,7 +322,14 @@ class ChatService:
             r.crash_ts.append(self.clock())
         if trigger in ("speech", "story", "question", "hype") and 12 <= len(text) <= 90:
             r.last_said = text.strip().rstrip("?!.")
-        await self.perform(self.director.plan(Stimulus("speech", trigger, text, extra)), text)
+        stim = Stimulus("speech", trigger, text, extra)
+        if not self.opened and not r.messages and SALIENCE.get(trigger, 0.4) < 0.6:
+            # Ordinary first words get the greeting beat; a crash as the first thing said gets reacted to.
+            self.opened = True
+            await self.perform(self.director.plan_opening(stim), text)
+            return
+        self.opened = True
+        await self.perform(self.director.plan(stim), text)
 
     async def respond_scene(self, ev: Event) -> None:
         """Something happened on screen. Today only the scripted scenario sends these; vision later."""
@@ -296,6 +346,12 @@ class ChatService:
             r.crashes += 1
             r.crash_ts.append(self.clock())
         r.scene = kind
+        if self.sessions.current_id:
+            # Scene events are the record memory consolidation counts (crashes, deaths, wins all-time).
+            self.store.connect().execute(
+                "INSERT INTO events (session_id, ts, type, data) VALUES (?,?,?,?)",
+                (self.sessions.current_id, self.clock(), kind, json.dumps(d)),
+            )
         trigger = SCENE_TRIGGERS.get(kind)
         if trigger is None or (kind == "wanted" and r.wanted_level == 0):
             return  # idle and "wanted cleared" set state but are not something to react to
@@ -315,29 +371,43 @@ class ChatService:
                 )
             )
         if beat.key_moment and self.sessions.current_id:
-            cur = self.store.connect().execute(
-                "INSERT INTO moments (session_id, ts, title, reaction_score, marked_by) VALUES (?,?,?,?,?)",
-                (
-                    self.sessions.current_id,
-                    self.clock(),
-                    beat.key_moment.title,
-                    beat.key_moment.score,
-                    "director",
-                ),
-            )
+            moment_id = self._record_moment(beat.key_moment)
             if self.on_key_moment is not None:
-                await self.on_key_moment(beat.key_moment, int(cur.lastrowid) if cur.lastrowid else None)
+                await self.on_key_moment(beat.key_moment, moment_id)
         prev_id: int | None = None
         for step in beat.steps:
             p = self.cast.get(step.persona_id)
             if not p.enabled:
                 self.director.pending -= 1
                 continue
+            if step.reply_to_previous and step.topic and prev_id is None:
+                # A reply in a stance clash needs the line it answers; the first voice said nothing.
+                self.director.pending -= 1
+                if self.recall:
+                    self.recall.topics_clashed.discard(step.topic)  # the topic is still open tonight
+                continue
             if step.delay_s:
                 await self.stream_clock.sleep(step.delay_s)
             other = None
             if step.addressed_to and step.addressed_to != "streamer":
                 other = self.cast.get(step.addressed_to).handle
+            ctx = self.context(other=other)
+            if step.memory is not None:
+                # Forget removes everywhere: a step planned before the user forgot the memory skips here.
+                if self.recall is None or self.recall.is_forgotten(step.memory.id):
+                    self.director.pending -= 1
+                    if self.recall:
+                        self.recall.release()
+                    self.director.note(
+                        "memory: skipped, forgotten before it was said", memory_id=step.memory.id
+                    )
+                    continue
+                ctx = self.recall.fill(ctx, step.memory, p)
+            if step.opening and self.recall is not None:
+                ctx = self.recall.opening_context(ctx, p)
+            if step.trigger == "stance" and step.topic:
+                op = p.opinion(step.topic)
+                ctx.stance = op.stance if op else None
             mid = await self._speak(
                 p,
                 step.trigger,
@@ -347,6 +417,9 @@ class ChatService:
                 other=other,
                 reply_to=prev_id if step.reply_to_previous else None,
                 addressed_to=step.addressed_to,
+                ctx=ctx,
+                memory=step.memory,
+                topic=step.topic,
             )
             self.director.pending -= 1
             if mid is not None:
@@ -371,14 +444,34 @@ class ChatService:
         other: str | None = None,
         reply_to: int | None = None,
         addressed_to: str | None = None,
+        ctx: Context | None = None,
+        memory: Any | None = None,
+        topic: str | None = None,
     ) -> int | None:
         """Say one line as one persona. Returns the stored message id (None when nothing was said)."""
         d = self.cfg.director
+        # Memory, stance and opening lines never fall back to a plain line: if the bank has nothing
+        # that fits, the persona says nothing and the memory slot is given back.
+        strict = trigger in MEMORY_TRIGGER.values() or trigger in ("stance", "greeting")
         pick = pick or self.banter.pick(
-            p, trigger, self.context(other=other), roast_level=d.roast_level, language_mix=d.language_mix
+            p,
+            trigger,
+            ctx or self.context(other=other),
+            roast_level=d.roast_level,
+            language_mix=d.language_mix,
+            fallback_triggers=() if strict else ("speech",),
         )
         if pick is None:
+            if memory is not None and self.recall is not None:
+                self.recall.release()
             return None  # nothing fresh to say: silence is a valid answer
+        if memory is not None and self.recall is not None:
+            self.recall.mark_used(memory, p.id, self.sessions.current_id)
+            pick.kind = "memory"
+        elif trigger == "stance":
+            pick.kind = "stance"
+        elif beat.kind == "opening":
+            pick.kind = "opening"
         sid = self.sessions.current_id
         source, usd, reason = "banter", 0.0, None
         snap = self.gate.snapshot(sid)
@@ -414,7 +507,7 @@ class ChatService:
             con = self.store.connect()
             cur = con.execute(
                 "INSERT INTO chat_messages (session_id, ts, persona_id, text, language, trigger, beat_id, source, role, "
-                "reply_to, addressed_to, key_moment) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "reply_to, addressed_to, key_moment, topic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     sid,
                     now,
@@ -428,6 +521,7 @@ class ChatService:
                     reply_to,
                     addressed_to,
                     km,
+                    topic,
                 ),
             )
             mid = int(cur.lastrowid) if cur.lastrowid is not None else None
@@ -461,10 +555,30 @@ class ChatService:
                     "addressed_to": addressed_to,
                     "addressed_handle": other,
                     "key_moment": km,
+                    "topic": topic,
+                    "memory": (
+                        {"id": memory.id, "kind": memory.kind, "night": memory.night, "text": memory.text}
+                        if memory is not None
+                        else None
+                    ),
                 },
                 source="chat",
             )
         )
+        if memory is not None:
+            await self.bus.publish(
+                Event(
+                    type="memory.recalled",
+                    data={
+                        "memory_id": memory.id,
+                        "kind": memory.kind,
+                        "text": memory.text,
+                        "persona_id": p.id,
+                        "message_id": mid,
+                    },
+                    source="memory",
+                )
+            )
         # The message is itself a stimulus (future viewer-to-viewer replies plan from here).
         follow = self.director.observe_chat(rm)
         if follow is not None:
@@ -512,7 +626,7 @@ class ChatService:
         rows = (
             self.store.connect()
             .execute(
-                "SELECT id, ts, persona_id, text, language, trigger, beat_id, source, reply_to, addressed_to, key_moment "
+                "SELECT id, ts, persona_id, text, language, trigger, beat_id, source, reply_to, addressed_to, key_moment, topic "
                 "FROM chat_messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
                 (sid, n),
             )

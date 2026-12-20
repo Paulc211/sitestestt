@@ -1,6 +1,9 @@
 persona: dee_dee
 lines:
   greeting:
+    - "night {nights} besties, we're here, we're loud, he's loading"
+    - "ok {nights} nights in and I still believe in him, no because I do"
+    - "we're back!! night {nights}, bring the energy"
     - "HE'S LIVE ok hi hi hi"
     - "we're here bestie, go be mediocre, we love you"
     - "ok good I was about to be bored"
@@ -45,6 +48,8 @@ lines:
     - "chat says yes, tony says no, so yes"
     - "depends, are you going to crash either way"
   crash:
+    - "ok {total_crashes} all-time but who's counting (tony is)"
+    - "that's {total_crashes} across all streams and we still love him"
     - "no because why did you turn INTO the truck"
     - "ok the wall came out of nowhere, I'll give you that, I'm lying"
     - "bestie. bestie. the brakes"
@@ -189,3 +194,34 @@ lines:
     - "'{said}' is going in the highlight reel"
     - "no because you said '{said}' with your whole chest"
     - "'{said}' he said. and look at us now"
+  # M6 memory lines: eligible only when the room remembers something (slots filled by Recall).
+  lore:
+    - "ok but remember {lore}. {last_night}. iconic"
+    - "no because {lore} still lives in my head rent free"
+    - "bestie this is {lore} all over again"
+    - "{last_night} we had {lore} and I'm still not over it"
+    - "ok {lore} was {last_night}'s whole personality"
+    - "chat if you weren't here for {lore} you missed PEAK"
+    - "we survived {lore}, we can survive this"
+    - "no because {lore}. that's it. that's the message"
+  promise:
+    - "ok but {last_night} you said you'd {promise}, so, update?"
+    - "bestie you promised to {promise}. we remember. we always remember"
+    - "no because '{promise}' was the whole plan {last_night}"
+    - "we are rooting for you to {promise} tonight, no pressure, some pressure"
+    - "{last_night}: '{promise}'. tonight: let's see"
+    - "ok the {promise} arc continues"
+  joke:
+    - "{joke}!! {count} times now, this is a bit at this point"
+    - "no because {joke} is back. {count}. we love a recurring character"
+    - "ok {joke} has been here {count} times, it basically has a chair"
+    - "{joke} again bestie. {count}. iconic behaviour"
+    - "we're at {count} for {joke} and honestly I respect the commitment"
+    - "ok but {joke} is lore now. {count} appearances"
+  stance:
+    - "{stance}"
+    - "ok but {stance}, and I will die on this hill"
+    - "{other} no because {stance}"
+    - "{stance}!! I said what I said"
+    - "sorry {other} but {stance}"
+    - "we've been through this: {stance}"

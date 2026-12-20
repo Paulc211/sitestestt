@@ -36,6 +36,7 @@ class Sim:
         self.engine.bus.bind_loop(asyncio.get_running_loop())
         self.clock.freeze(t0)
         self.engine.sessions.start()
+        await asyncio.sleep(0)  # let session.started reach the chat service before the first stimulus
         self.engine.chat.room.reset()
 
     async def step_to(self, t: float, tick_every: float = 2.0) -> None:
@@ -75,8 +76,13 @@ class Sim:
             await self.emit(ev)
         await self.step_to((until if until is not None else sc["duration_s"]) + 10)
 
+    async def end(self) -> dict[str, Any]:
+        """End the session the way the app does: summary, then memory consolidation."""
+        return await self.engine.end_session()
+
     def close(self) -> None:
-        self.engine.sessions.end()
+        if self.engine.sessions.current_id:
+            self.engine.sessions.end()
         self.engine.store.close()
 
     # -- analysis ------------------------------------------------------------

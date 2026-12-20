@@ -37,10 +37,33 @@ TRIGGERS = (
     "story",  # the streamer is telling a story
     "callback",  # refers to something said earlier ({said})
     "bit",  # lines used inside scripted bits
+    # M6 memory: lines that only become eligible when the room remembers something
+    "lore",  # a past episode, as a noun phrase ({lore}, {last_night})
+    "promise",  # something the streamer said he would do ({promise})
+    "joke",  # a running joke motif with its all-time count ({joke}, {count})
+    "stance",  # the persona's own opinion on a topic ({stance}); clashes address {other}
 )
 
 # Slots a line may contain. The BanterEngine fills them from live context.
-SLOTS = ("name", "car", "place", "crashes", "said", "game", "minutes", "other")
+SLOTS = (
+    "name",
+    "car",
+    "place",
+    "crashes",
+    "said",
+    "game",
+    "minutes",
+    "other",
+    # M6 memory slots
+    "nights",  # nights this persona has attended (>= 2 when filled)
+    "last_night",  # "last stream" / "two streams ago" / "a few streams back"
+    "lore",
+    "promise",
+    "joke",
+    "count",
+    "stance",
+    "total_crashes",
+)
 _SLOT_RE = re.compile(r"\{([a-z_]+)\}")
 Lang = Literal["en", "es", "mix"]
 
@@ -58,6 +81,31 @@ class Relationship(BaseModel):
     to: str  # persona id or "streamer"
     kind: Literal["ally", "rival", "teases", "respects", "ignores", "crush", "protective", "regular"]
     note: str
+
+
+class Opinion(BaseModel):
+    """A stance this persona holds for good. Two personas with opposite sides on a topic disagree
+    the same way every night; consolidation counts the rounds."""
+
+    topic: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")  # elegy | cops | skill | tunnel | ...
+    side: Literal["for", "against"]
+    stance: str = Field(min_length=6, max_length=140)  # what they say, in their voice
+
+
+class Motif(BaseModel):
+    """A running-joke motif: counted from what the streamer says, quoted by the `joke` lines."""
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")
+    label: str = Field(min_length=3, max_length=60)  # "the pole"
+    trigger: str = "crash"  # which reaction this joke rides on
+    keywords: list[str] = Field(min_length=1)
+
+    @field_validator("trigger")
+    @classmethod
+    def _known_trigger(cls, v: str) -> str:
+        if v not in TRIGGERS:
+            raise ValueError(f"unknown trigger {v!r}")
+        return v
 
 
 class Line(BaseModel):
@@ -85,6 +133,7 @@ class Persona(BaseModel):
     voice: Voice
     interests: dict[str, float] = Field(description="trigger -> weight 0..1; missing = 0.1")
     relationships: list[Relationship] = Field(default_factory=list)
+    opinions: list[Opinion] = Field(default_factory=list)
     activity: float = Field(0.5, ge=0.0, le=1.0, description="how often this persona speaks")
     threshold: float = Field(0.3, ge=0.0, le=1.0, description="minimum salience to react; lurkers are high")
     examples: list[str] = Field(min_length=8, max_length=14)
@@ -105,6 +154,12 @@ class Persona(BaseModel):
 
     def interest(self, trigger: str) -> float:
         return self.interests.get(trigger, 0.1)
+
+    def opinion(self, topic: str) -> Opinion | None:
+        return next((o for o in self.opinions if o.topic == topic), None)
+
+    def relationship(self, other: str) -> Relationship | None:
+        return next((r for r in self.relationships if r.to == other), None)
 
     def lines_for(self, trigger: str) -> list[Line]:
         return [ln for ln in self.bank if ln.trigger == trigger]
@@ -229,9 +284,12 @@ def blacklisted(text: str, phrases: list[str]) -> str | None:
 
 
 class Cast:
-    def __init__(self, personas: list[Persona], bits: list[Bit]) -> None:
+    def __init__(self, personas: list[Persona], bits: list[Bit], motifs: list[Motif] | None = None) -> None:
         self.personas: dict[str, Persona] = {p.id: p for p in personas}
         self.bits = bits
+        self.motifs: list[Motif] = motifs or []
+        if len({m.id for m in self.motifs}) != len(self.motifs):
+            raise PersonaError("duplicate motif ids")
         ids = set(self.personas)
         for p in personas:
             for r in p.relationships:
@@ -257,6 +315,18 @@ class Cast:
     def enabled(self) -> list[Persona]:
         return [p for p in self.personas.values() if p.enabled]
 
+    def motif(self, motif_id: str) -> Motif | None:
+        return next((m for m in self.motifs if m.id == motif_id), None)
+
+    def stance_pairs(self, topic: str) -> list[tuple[Persona, Persona]]:
+        """Enabled personas who hold opposite sides on a topic: (for, against) pairs."""
+        pro = [p for p in self.enabled() if (o := p.opinion(topic)) and o.side == "for"]
+        con = [p for p in self.enabled() if (o := p.opinion(topic)) and o.side == "against"]
+        return [(a, b) for a in pro for b in con]
+
+    def topics(self) -> set[str]:
+        return {o.topic for p in self.personas.values() for o in p.opinions}
+
     def apply_overrides(self, overrides: dict[str, dict]) -> None:
         """Per-user tweaks from config.yaml: {persona_id: {enabled: bool, activity: float}}."""
         for pid, o in (overrides or {}).items():
@@ -271,7 +341,11 @@ class Cast:
 
 def load_cast(directory: Path | str = PERSONAS_DIR) -> Cast:
     directory = Path(directory)
-    personas = [load_persona(f) for f in sorted(directory.glob("*.yaml")) if f.name != "bits.yaml"]
+    personas = [
+        load_persona(f)
+        for f in sorted(directory.glob("*.yaml"))
+        if f.name not in ("bits.yaml", "motifs.yaml")
+    ]
     if not personas:
         raise PersonaError(f"no personas found in {directory}")
     bits_file = directory / "bits.yaml"
@@ -279,4 +353,9 @@ def load_cast(directory: Path | str = PERSONAS_DIR) -> Cast:
     if bits_file.exists():
         raw = yaml.safe_load(bits_file.read_text(encoding="utf-8")) or {}
         bits = [Bit.model_validate(b) for b in raw.get("bits") or []]
-    return Cast(personas, bits)
+    motifs_file = directory / "motifs.yaml"
+    motifs: list[Motif] = []
+    if motifs_file.exists():
+        raw = yaml.safe_load(motifs_file.read_text(encoding="utf-8")) or {}
+        motifs = [Motif.model_validate(m) for m in raw.get("motifs") or []]
+    return Cast(personas, bits, motifs)

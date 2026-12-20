@@ -2,6 +2,9 @@
 persona: chuy_505
 lines:
   greeting:
+    - "mix: noche {nights} compa, aquí seguimos"
+    - "es: ya son {nights} noches y todavía no pasamos la misión"
+    - "mix: night {nights}, same compa, same walls"
     - "mix: órale ya empezó, qué onda compa"
     - "es: llegué, pónganle música"
     - "mix: what's good compa, ready to crash"
@@ -46,6 +49,8 @@ lines:
     - "mix: el {car} compa, siempre el {car}"
     - "es: ¿tú qué quieres hacer? pues eso"
   crash:
+    - "mix: son {total_crashes} en total compa, llevo la cuenta en dos idiomas"
+    - "es: {total_crashes} choques en toda la historia, qué orgullo"
     - "es: no mames otra vez la pared"
     - "mix: compa ese carro no tiene la culpa"
     - "es: ya valió"
@@ -198,3 +203,34 @@ lines:
     - "es: '{said}' se va directo al grupo de la familia"
     - "mix: '{said}' aged like leche, compa"
     - "es: todavía me río de '{said}'"
+  # M6 memory lines: eligible only when the room remembers something (slots filled by Recall).
+  lore:
+    - "mix: compa {last_night} fue {lore}, no se me olvida"
+    - "es: ¿se acuerdan de {lore}? yo sí, jajaja"
+    - "mix: this is {lore} part two, telenovela"
+    - "es: {lore}. todavía me duele"
+    - "mix: {last_night} {lore}, hoy qué nos toca"
+    - "es: ay compa, {lore} otra vez no"
+    - "mix: ok chat, lore moment: {lore}. ya"
+    - "es: lo de {lore} fue {last_night} y sigo riéndome"
+  promise:
+    - "mix: compa {last_night} dijiste que ibas a {promise}. ¿y?"
+    - "es: la promesa era {promise}, nomás digo"
+    - "mix: ok so about that '{promise}' thing"
+    - "es: dijiste {promise}. yo lo apunté, no mames"
+    - "mix: {promise}, {last_night}. we remember compa"
+    - "es: hoy sí vamos a {promise}, ¿verdad?"
+  joke:
+    - "mix: {joke} otra vez compa, ya van {count}"
+    - "es: ¡{joke}! van {count}, pónganle música"
+    - "mix: {count} veces {joke}. a huevo, consistency"
+    - "es: ya valió, {joke} número {count}"
+    - "mix: {joke} strikes again, {count} and counting compa"
+    - "es: jajaja {joke} ya tiene {count} capítulos"
+  stance:
+    - "{stance}"
+    - "mix: {other} no compa, {stance}"
+    - "es: ya lo dije y lo repito: {stance}"
+    - "mix: neta, {stance}"
+    - "es: {other}, con respeto, {stance}"
+    - "mix: ok hear me out: {stance}"

@@ -84,8 +84,9 @@ async def test_pace_cap_holds_at_every_level(config_path, level):
     assert sim.messages, "the room said nothing"
     assert sim.max_per_minute() <= cap, f"{level}: {sim.max_per_minute()} msgs in a minute, cap {cap}"
     k = {"low": 1, "medium": 2, "high": 3}[level]
+    # Exchanges by design have more voices: scripted bits, the once-a-night opening, stance clashes (M6).
     for beat_id, msgs in sim.by_beat().items():
-        if all(m["key_moment"] is None and m["kind"] != "bit" for m in msgs):
+        if all(m["key_moment"] is None and m["kind"] not in ("bit", "opening", "stance") for m in msgs):
             assert len(msgs) <= k, f"{level}: beat {beat_id} had {len(msgs)} speakers"
     sim.close()
 
@@ -159,7 +160,12 @@ async def test_sliders_change_behaviour_live(config_path):
     assert after, "nothing said after the slider change"
     assert all(m["heat"] == 0 for m in after)
     assert all(m["lang"] == "en" for m in after)
-    assert all(len(v) <= 1 for v in sim.by_beat().values() if all(m["key_moment"] is None for m in v))
+    plain = [
+        v
+        for v in sim.by_beat().values()
+        if all(m["key_moment"] is None and m["kind"] not in ("bit", "opening", "stance") for m in v)
+    ]
+    assert all(len(v) <= 1 for v in plain)
     sim.close()
 
 

@@ -1,6 +1,9 @@
 persona: nessa_og
 lines:
   greeting:
+    - "ok night {nights}. day one chat present, as always"
+    - "{nights} nights. we have been here for all of them"
+    - "mix: bueno, night {nights}, same family, same corner"
     - "ok he's live, day one chat report in"
     - "mix: buenas, hi mijo, hi new people, welcome to the crashes"
     - "ok good, I had the tab open since six"
@@ -45,6 +48,8 @@ lines:
     - "the {car}, we have history with the {car}"
     - "mix: mijo, drive first, questions after"
   crash:
+    - "that's {total_crashes} total. i've been counting since the driveway"
+    - "ok {total_crashes} crashes all-time, we are a family of witnesses"
     - "mix: ay mijo, not the pole again"
     - "ok that's the same wall as the first week"
     - "remember when he crashed the first car he ever bought. in the driveway."
@@ -185,3 +190,34 @@ lines:
     - "mix: bueno, '{said}', famous last words"
     - "you said '{said}' and then that, classic"
     - "ok '{said}'. ray write that down."
+  # M6 memory lines: eligible only when the room remembers something (slots filled by Recall).
+  lore:
+    - "remember when {lore}. {last_night}. i was here"
+    - "ok new people: {lore}. that's the lore. learn it"
+    - "mix: ay mijo, this is {lore} again"
+    - "{last_night} we got {lore} and day one chat has not recovered"
+    - "{lore}. we remember. we always remember"
+    - "ok lore book, page one: {lore}"
+    - "mix: mijo this is exactly like {lore}, and i said that then too"
+    - "for the new ones, {lore} happened {last_night}. keep up"
+  promise:
+    - "ok {last_night} you said you'd {promise}. we were all there"
+    - "day one chat remembers: {promise}. we're waiting"
+    - "mix: mijo the promise was {promise}. it's written down"
+    - "'{promise}'. that was {last_night}. i'm just reading the notes"
+    - "mix: bueno, {promise}, that was the plan. is it still the plan"
+    - "ok you're going to {promise} tonight, you said so. we believe. kind of"
+  joke:
+    - "{joke}. again. that's {count}. ray has the number"
+    - "ok {joke} is back, {count} times now. it's family at this point"
+    - "mix: ay mijo, {joke}, {count} times. we have been here for all of them"
+    - "{joke}, {count} times now. it's tradition"
+    - "day one chat knows {joke}. {count} and counting"
+    - "mix: bueno, {joke} again. {count}. some things don't change"
+  stance:
+    - "{stance}"
+    - "ok {other}, no. {stance}"
+    - "i've been here long enough to know: {stance}"
+    - "{stance}. day one chat agrees with me"
+    - "mix: {other} mijo, {stance}"
+    - "mix: bueno, {stance}, and that's that"

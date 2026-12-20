@@ -67,3 +67,14 @@ overlay:                  # http://127.0.0.1:8711/overlay as an OBS Browser Sour
 
 session:
   auto_start: false       # true = go live when the engine starts; false = press Start in the app
+
+memory:                   # what the audience remembers across nights (docs/adr/0002-social-memory.md)
+  enabled: true
+  reference_chance: 0.35  # chance a fitting reaction carries a memory instead of a plain line
+  max_references_per_session: 10
+  min_gap_s: 150          # stream seconds between two memory references
+  reuse_gap_s: 2700       # the same memory is not brought up twice within 45 minutes
+  stance_clash_chance: 0.35  # a topic two personas disagree on may start a two-voice clash (once per topic per night)
+  max_clashes_per_session: 3
+  consolidate_on_end: true
+  model_pass: true        # Phase 1: a MOCK call on the memory role, priced and ledgered, returns the local digest

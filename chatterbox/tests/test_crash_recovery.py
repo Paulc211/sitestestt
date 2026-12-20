@@ -88,9 +88,14 @@ def test_spend_survives_restart_and_session_is_recovered(config_path, tmp_path, 
             before["spent_session_usd"]
         )  # same session, same spend
         assert after["unknown_rows"] == 0 and st["recovered_reservations"] == 0
-        c.post("/api/session/end", headers=auth_headers(c))
+        ended = c.post("/api/session/end", headers=auth_headers(c)).json()
+        # Ending runs the memory pass: one simulated call on the `memory` role, ledgered like any other.
+        assert ended["memory"]["model_pass"]["ran"] is True and ended["memory"]["model_pass"]["mock"] is True
+        pass_usd = ended["memory"]["model_pass"]["usd"]
+        assert pass_usd > 0
+        assert any(r["role"] == "memory" and r["provider"] == "mock" for r in c.get("/api/ledger").json())
         c.post("/api/session/start", headers=auth_headers(c))
         fresh = c.get("/api/budget").json()
         assert fresh["spent_session_usd"] == 0.0 and fresh["spent_month_usd"] == pytest.approx(
-            before["spent_month_usd"]
+            before["spent_month_usd"] + pass_usd, rel=1e-3
         )

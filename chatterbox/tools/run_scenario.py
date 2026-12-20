@@ -1,8 +1,11 @@
 """Play a scenario headless and print the chat. No HTTP, no window; mock providers only.
 
     python -m tools.run_scenario --speed 20 --activity medium --scenario gta_session
+    python -m tools.run_scenario --nights 2          # M6: night two remembers night one
 
 Prints every message with persona, trigger and source, then pacing statistics the M4 tests check.
+With --nights, each night is a session ended the way the app ends it (memory consolidation runs),
+and memory lines are marked so you can see what the audience brings back up.
 """
 
 from __future__ import annotations
@@ -18,7 +21,9 @@ from engine.bus import Event
 from engine.paths import DEFAULT_CONFIG
 
 
-async def run(scenario: str, speed: float, activity: str, config: Path, quiet: bool = False) -> dict:
+async def run(
+    scenario: str, speed: float, activity: str, config: Path, quiet: bool = False, nights: int = 1
+) -> dict:
     engine = Engine(config)
     if activity:
         engine.config_mgr.update({"director": {"activity": activity}}, persist=False)
@@ -30,7 +35,8 @@ async def run(scenario: str, speed: float, activity: str, config: Path, quiet: b
         messages.append({**ev.data, "ts": ev.ts, "stream_ts": engine.clock.now()})
         if not quiet:
             d = ev.data
-            tag = f"{d['handle']:>15} [{d['trigger']}{' ' + d['lang'] if d['lang'] != 'en' else ''}]"
+            mem = f" ↺ night {d['memory']['night']}" if d.get("memory") else ""
+            tag = f"{d['handle']:>15} [{d['trigger']}{' ' + d['lang'] if d['lang'] != 'en' else ''}{mem}]"
             print(f"{engine.player.position():7.1f}s  {tag:32} {d['text']}")
 
     def on_stim(ev: Event) -> None:
@@ -52,14 +58,22 @@ async def run(scenario: str, speed: float, activity: str, config: Path, quiet: b
     engine.bus.subscribe("speech.final", on_stim)
     engine.bus.subscribe("scene.event", on_stim)
     engine.bus.subscribe("director.note", on_note)
-    engine.sessions.start()
     ticker = asyncio.create_task(engine.chat.run_ticks())
-    await engine.player.play(scenario, speed)
-    await engine.player.wait()
-    await engine.chat.drain()
-    await asyncio.sleep(0.2)
+    memory_counts = []
+    for night in range(1, nights + 1):
+        if not quiet and nights > 1:
+            print(f"\n===== NIGHT {night} =====")
+        engine.sessions.start()
+        await asyncio.sleep(0)
+        await engine.player.play(scenario, speed)
+        await engine.player.wait()
+        await engine.chat.drain()
+        await asyncio.sleep(0.2)
+        ended = await engine.end_session()
+        memory_counts.append(ended.get("memory"))
+        if not quiet and ended.get("memory"):
+            print(f"--- memory after night {night}: {ended['memory']}")
     ticker.cancel()
-    engine.sessions.end()
     d = engine.chat.director
     stats = {
         "messages": len(messages),
@@ -72,6 +86,8 @@ async def run(scenario: str, speed: float, activity: str, config: Path, quiet: b
         "beats": engine.chat.beats,
         "provider_replies": engine.chat.provider_replies,
         "local_replies": engine.chat.local_replies,
+        "memory_lines": len([m for m in messages if m.get("memory")]),
+        "memory": memory_counts,
     }
     engine.store.close()
     return {"messages": messages, "stats": stats}
@@ -94,10 +110,13 @@ def main() -> None:
     ap.add_argument("--speed", type=float, default=20.0)
     ap.add_argument("--activity", default="", choices=["", "low", "medium", "high"])
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    ap.add_argument("--nights", type=int, default=1, help="play the scenario this many nights in a row")
     args = ap.parse_args()
     # Never write into the user's real data dir from a tool run.
     os.environ.setdefault("CHATTERBOX_DATA_DIR", tempfile.mkdtemp(prefix="chatterbox-scenario-"))
-    out = asyncio.run(run(args.scenario, args.speed, args.activity, Path(args.config)))
+    out = asyncio.run(
+        run(args.scenario, args.speed, args.activity, Path(args.config), nights=max(1, args.nights))
+    )
     print("\n--- stats ---")
     for k, v in out["stats"].items():
         print(f"{k:>22}: {v}")

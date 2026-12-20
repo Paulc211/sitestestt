@@ -1,6 +1,9 @@
 persona: quiet_ray
 lines:
   greeting:
+    - "night {nights}."
+    - "{nights} nights. here for all of them."
+    - "night {nights}. same."
     - "here."
     - "evening."
     - "same time."
@@ -44,6 +47,8 @@ lines:
     - "same as last time."
     - "the other one."
   crash:
+    - "{total_crashes} total."
+    - "that's {total_crashes} all time."
     - "he'll say the camera."
     - "same as the driveway."
     - "that's his wall."
@@ -167,3 +172,28 @@ lines:
     - "'{said}'. same thing he said at {place}."
     - "'{said}'. written down."
     - "still thinking about '{said}'."
+  # M6 memory lines: eligible only when the room remembers something (slots filled by Recall).
+  lore:
+    - "{lore}. {last_night}."
+    - "same as {lore}."
+    - "{lore} again."
+    - "i remember {lore}."
+    - "{lore}. noted then. noted now."
+    - "this is {lore}."
+  promise:
+    - "he said he'd {promise}. {last_night}."
+    - "{promise}. still pending."
+    - "he said that {last_night} too. {promise}."
+    - "the plan was {promise}. the plan changed."
+    - "noted: {promise}."
+  joke:
+    - "{joke}. {count}."
+    - "{count} times. {joke}."
+    - "{joke} again. that's {count}."
+    - "called it. {joke}. {count}."
+    - "{joke}. same as always. {count}."
+  stance:
+    - "{stance}"
+    - "{stance}. same."
+    - "{other}. no. {stance}"
+    - "{stance} still."

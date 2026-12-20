@@ -114,6 +114,23 @@ class SessionSection(BaseModel):
     auto_start: bool = False
 
 
+class MemorySection(BaseModel):
+    """Cross-night memory (M6). Everything here is local; the one model pass is a mock in Phase 1."""
+
+    enabled: bool = True
+    # How often a reaction may carry a memory instead of a plain line, when one fits.
+    reference_chance: float = Field(0.35, ge=0.0, le=1.0)
+    max_references_per_session: int = Field(10, ge=0, le=100)
+    min_gap_s: float = Field(150.0, ge=0.0, le=3600.0)  # stream seconds between memory references
+    reuse_gap_s: float = Field(45 * 60, ge=0.0)  # the same memory is not brought up twice within this
+    stance_clash_chance: float = Field(0.35, ge=0.0, le=1.0)  # when a topic with opposite stances comes up
+    max_clashes_per_session: int = Field(3, ge=0, le=50)
+    consolidate_on_end: bool = True
+    # Ask the `memory` role to refine the digest after the local pass. Mock in Phase 1: priced, ledgered,
+    # returns the digest unchanged. Memories are written by the local pass whether or not this runs.
+    model_pass: bool = True
+
+
 class AppConfig(BaseModel):
     app: AppSection = Field(default_factory=AppSection)
     budget: BudgetSection = Field(default_factory=BudgetSection)
@@ -125,6 +142,7 @@ class AppConfig(BaseModel):
     obs: OBSSection = Field(default_factory=OBSSection)
     overlay: OverlaySection = Field(default_factory=OverlaySection)
     session: SessionSection = Field(default_factory=SessionSection)
+    memory: MemorySection = Field(default_factory=MemorySection)
 
     @field_validator("roles")
     @classmethod

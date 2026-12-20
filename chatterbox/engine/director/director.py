@@ -14,6 +14,12 @@ Conversation (future): a persona's message is itself a stimulus (`kind="chat"`).
 for it is "listen, do not reply" except inside scripted bits, which already thread messages with
 reply_to and addressed_to. Spontaneous viewer-to-viewer talk plugs in at `plan_reply` without
 changing the beat model, the performer or the pacing. See docs/adr/0001-conversation-threads.md.
+
+Memory (M6): a step may carry a `Memory` from Recall; the performer fills the persona's bank line
+from it. Opening beats greet with history, reactions sometimes recall a joke or a past episode,
+silence may recall lore, and a topic with opposite stances can start a two-voice clash. Every
+memory reference is rationed by Recall; stance clashes happen at most once per topic per night.
+See docs/adr/0002-social-memory.md.
 """
 
 from __future__ import annotations
@@ -27,9 +33,10 @@ from typing import Any
 
 from engine.director.keymoments import KeyMoment, KeyMomentDetector
 from engine.director.room import RoomMessage, RoomState
+from engine.memory.recall import Memory, Recall
 from engine.personas.banter import BanterEngine, Pick
 from engine.personas.model import Cast, Persona
-from engine.settings.config import DirectorSection
+from engine.settings.config import DirectorSection, MemorySection
 
 SALIENCE = {
     "crash": 0.8,
@@ -48,6 +55,9 @@ SALIENCE = {
     "greeting": 0.7,
 }
 MAX_SPEAKERS = {"low": 1, "medium": 2, "high": 3}
+# A stance clash may start when the streamer is talking about something, never instead of reacting
+# to a crash or a death: the event gets its reaction, the debate waits for a conversational moment.
+CLASH_TRIGGERS = {"speech", "driving", "question", "story", "menu", "cop", "win", "spanish", "greeting"}
 # Scene events (scenario now, vision later) -> the same trigger vocabulary the banks use.
 SCENE_TRIGGERS = {
     "crash": "crash",
@@ -76,6 +86,9 @@ class BeatStep:
     pick: Pick | None = None  # pre-chosen text (bits, callbacks); None = pick from the bank when performed
     addressed_to: str | None = None  # persona id or "streamer"
     reply_to_previous: bool = False  # reply_to = the id of the message the previous step produced
+    memory: Memory | None = None  # M6: the line is filled from this memory (lore, promise, joke)
+    topic: str | None = None  # stance clashes: the topic argued
+    opening: bool = False  # greeting with history (nights attended, all-time counts)
 
 
 @dataclass
@@ -99,9 +112,15 @@ class Director:
         cfg: Callable[[], DirectorSection],
         clock: Callable[[], float],
         rng: random.Random | None = None,
+        recall: Recall | None = None,
+        memory_cfg: Callable[[], MemorySection] | None = None,
     ) -> None:
         self.cast, self.banter, self.room, self._cfg, self.clock = cast, banter, room, cfg, clock
         self.rng = rng or random.Random()
+        self.recall = recall
+        self._mcfg = memory_cfg or (lambda: MemorySection())
+        self.session_id: Callable[[], str | None] = lambda: None  # set by the ChatService
+        self.on_held_moment: Callable[[KeyMoment], None] | None = None  # record a key moment the cap silenced
         self.keymoments = KeyMomentDetector(clock)
         self.pending = 0  # steps promised but not yet spoken; counts against the pace cap
         self.last_nudge_ts = 0.0
@@ -111,6 +130,10 @@ class Director:
     @property
     def cfg(self) -> DirectorSection:
         return self._cfg()
+
+    @property
+    def mcfg(self) -> MemorySection:
+        return self._mcfg()
 
     def note(self, text: str, **data: Any) -> dict[str, Any]:
         n = {"ts": self.clock(), "text": text, **data}
@@ -193,15 +216,40 @@ class Director:
                 self.moments.append(
                     {"ts": self.clock(), "kind": km.kind, "title": km.title, "score": km.score}
                 )
+                if self.on_held_moment is not None:
+                    self.on_held_moment(km)  # it still happened; memory and the review should know
             return None
         k = max(1, min(k, left, 4))
         speakers = self.choose_speakers(trigger, salience, k)
-        if not speakers:
+        topic = self.topic_for(stim) if trigger in CLASH_TRIGGERS else None
+        clash = self._stance_pair(topic, left, km) if topic else None
+        if not speakers and not clash:
             self.room.zero_message_stimuli += 1
             return None
         beat = Beat(uuid.uuid4().hex[:8], "reaction", stim, [], key_moment=km)
-        for i, p in enumerate(speakers):
-            beat.steps.append(BeatStep(p.id, trigger, self.delay(i == 0), addressed_to="streamer"))
+        if clash:
+            # Two voices that hold opposite stances on the topic: the first memory-driven
+            # persona-to-persona exchange. One plain reaction may lead in if the cap allows.
+            a, b = clash
+            speakers = [p for p in speakers if p.id not in (a.id, b.id)][: max(0, min(left - 2, 1))]
+            for i, p in enumerate(speakers):
+                beat.steps.append(BeatStep(p.id, trigger, self.delay(i == 0), addressed_to="streamer"))
+            beat.steps.append(
+                BeatStep(a.id, "stance", self.delay(not speakers), addressed_to="streamer", topic=topic)
+            )
+            beat.steps.append(
+                BeatStep(
+                    b.id, "stance", self.delay(False), addressed_to=a.id, reply_to_previous=True, topic=topic
+                )
+            )
+            if self.recall:
+                self.recall.topics_clashed.add(topic)
+            beat.note = f"stance clash: {a.handle} vs {b.handle} on {topic}"
+            self.note(beat.note, topic=topic, pair=[a.id, b.id])
+        else:
+            for i, p in enumerate(speakers):
+                beat.steps.append(BeatStep(p.id, trigger, self.delay(i == 0), addressed_to="streamer"))
+            self._add_memory(beat, trigger, stim)
         self.pending += len(beat.steps)
         if km:
             beat.note = f"key moment: {km.title}"
@@ -256,6 +304,22 @@ class Director:
             self.pending += len(beat.steps)
             self.note("silence: starting a bit", participants=sorted({s.persona_id for s in beat.steps}))
             return beat
+        mem = self._memory_for("silence", None) if self.rng.random() < 0.4 else None
+        if mem:
+            keepers = self.recall.keepers(mem) if self.recall else []
+            if keepers and self.recall:
+                who = keepers[0]
+                self.recall.reserve()
+                beat = Beat(
+                    uuid.uuid4().hex[:8],
+                    "nudge",
+                    stim,
+                    [BeatStep(who.id, mem.trigger, 0.0, addressed_to="streamer", memory=mem)],
+                    note=f"silence: {who.handle} brings up {mem.text}",
+                )
+                self.pending += 1
+                self.note(beat.note or "", memory_id=mem.id)
+                return beat
         speakers = self.choose_speakers("silence", SALIENCE["silence"], 1, at_least_one=True)
         if not speakers:
             return None
@@ -267,6 +331,126 @@ class Director:
         )
         self.pending += 1
         self.note(f"silence: {speakers[0].handle} nudges after {int(self.room.quiet_for() // 60)} min")
+        return beat
+
+    # -- memory (M6) ------------------------------------------------------------
+    def topic_for(self, stim: Stimulus) -> str | None:
+        """A stance topic the stimulus is about, if the cast holds opinions on it."""
+        topics = self.cast.topics()
+        low = stim.text.lower()
+        car = (
+            (stim.data.get("car") or self.room.car or "")
+            if stim.trigger in ("driving", "crash", "speech", "win")
+            else ""
+        )
+        if car and car.lower() in topics and (car.lower() in low or stim.kind == "scene"):
+            return car.lower()
+        if stim.trigger == "cop" and "cops" in topics:
+            return "cops"
+        if "tunnel" in low and "tunnel" in topics:
+            return "tunnel"
+        place = (stim.data.get("place") or "").lower().replace(" ", "_")
+        if place and place in topics:
+            return place
+        if "skill" in topics and any(
+            w in low for w in ("improving", "getting better", "told you", "i'm cracked", "im cracked")
+        ):
+            return "skill"
+        return None
+
+    def _stance_pair(self, topic: str, left: int, km: KeyMoment | None) -> tuple[Persona, Persona] | None:
+        if self.recall is None or km is not None or left < 2:
+            return None
+        if (
+            topic in self.recall.topics_clashed
+            or len(self.recall.topics_clashed) >= self.mcfg.max_clashes_per_session
+        ):
+            return None
+        if self.rng.random() >= self.mcfg.stance_clash_chance:
+            return None
+        pairs = self.cast.stance_pairs(topic)
+        if not pairs:
+            return None
+        a, b = self.rng.choice(pairs)
+        return (a, b) if self.rng.random() < 0.5 else (b, a)
+
+    def _motif_in(self, text: str) -> str | None:
+        low = text.lower()
+        for m in self.cast.motifs:
+            if any(k in low for k in m.keywords):
+                return m.id
+        return None
+
+    def _memory_for(self, trigger: str, stim: Stimulus | None) -> Memory | None:
+        if self.recall is None or not self.recall.can_reference():
+            return None
+        cands = self.recall.candidates(
+            trigger,
+            topic=self._motif_in(stim.text) if stim else None,
+            place=self.room.place,
+            session_id=self.session_id(),
+        )
+        return cands[0] if cands else None
+
+    def _add_memory(self, beat: Beat, trigger: str, stim: Stimulus) -> None:
+        """Sometimes one voice in a reaction recalls something instead of a plain line."""
+        if self.recall is None or not beat.steps or self.rng.random() >= self.mcfg.reference_chance:
+            return
+        mem = self._memory_for(trigger, stim)
+        if mem is None:
+            return
+        keepers = self.recall.keepers(mem)
+        if not keepers:
+            return
+        keeper_ids = [p.id for p in keepers]
+        step = next((st for st in beat.steps if st.persona_id in keeper_ids), None)
+        if step is None:
+            step = beat.steps[-1]  # the last voice becomes the keeper's
+            taken = {st.persona_id for st in beat.steps}
+            free = [p for p in keepers if p.id not in taken]
+            if not free:
+                return
+            step.persona_id = free[0].id
+        step.trigger, step.memory = mem.trigger, mem
+        self.recall.reserve()
+        beat.note = (
+            beat.note + "; " if beat.note else ""
+        ) + f"{self.cast.get(step.persona_id).handle} recalls {mem.text}"
+        self.note(
+            f"memory: {self.cast.get(step.persona_id).handle} brings up {mem.text}",
+            memory_id=mem.id,
+            kind=mem.kind,
+        )
+
+    def plan_opening(self, stim: Stimulus) -> Beat | None:
+        """The first words of a night: a greeting beat, with history from the second night on."""
+        left = self.pace_left()
+        if left <= 0:
+            return None
+        k = max(1, min(MAX_SPEAKERS[self.cfg.activity] + 1, left, 4))
+        speakers = self.choose_speakers("greeting", SALIENCE["greeting"], k, at_least_one=True)
+        if not speakers:
+            return None
+        beat = Beat(uuid.uuid4().hex[:8], "opening", stim, [], note="opening")
+        for i, p in enumerate(speakers):
+            beat.steps.append(
+                BeatStep(p.id, "greeting", self.delay(i == 0), addressed_to="streamer", opening=True)
+            )
+        if self.recall and len(beat.steps) < left:
+            mem = self._memory_for("greeting", None)  # last night's promise, if any
+            if mem:
+                taken = {st.persona_id for st in beat.steps}
+                keepers = self.recall.keepers(mem, exclude=taken) or self.recall.keepers(mem)
+                if keepers:
+                    self.recall.reserve()
+                    beat.steps.append(
+                        BeatStep(
+                            keepers[0].id, mem.trigger, self.delay(False), addressed_to="streamer", memory=mem
+                        )
+                    )
+                    beat.note = f"opening; {keepers[0].handle} brings up {mem.text}"
+        self.pending += len(beat.steps)
+        self.note(beat.note or "opening", speakers=[st.persona_id for st in beat.steps])
         return beat
 
     def plan_reply(self, stim: Stimulus) -> Beat | None:
@@ -296,4 +480,8 @@ class Director:
             "notes": list(self.notes)[-12:],
             "moments": self.moments[-10:],
             "room": self.room.snapshot(),
+            "memory": {
+                "references": self.recall.references if self.recall else 0,
+                "topics_clashed": sorted(self.recall.topics_clashed) if self.recall else [],
+            },
         }

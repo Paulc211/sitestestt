@@ -45,11 +45,14 @@ export type Status = {
   scenario: ScenarioState
   obs: { mode: string; connected: boolean; replay_buffer: string; requests_logged: number; note: string }
   overlay: { url: string; style: string; show_label: boolean; max_messages: number; message_ttl_s: number; font_scale: number; position: string }
+  cast: Record<string, { handle: string; color: string; enabled: boolean; activity: number }>
+  memory: { night: number | null; nights_remembered: number; by_kind: Record<string, number>; total: number; forgotten: number; references_this_session: number; max_references_per_session: number }
 }
 export type SessionInfo = {
   id: string | null
   state: 'none' | 'live' | 'paused' | 'ended'
   title: string | null
+  night: number | null
   started_at: number | null
   elapsed_s: number
   paused_s: number
@@ -84,6 +87,8 @@ export type ChatMessage = {
   addressed_to: string | null
   addressed_handle: string | null
   key_moment: string | null
+  topic: string | null
+  memory: { id: number; kind: string; night: number | null; text: string } | null
   ts: number
 }
 
@@ -163,7 +168,7 @@ export function connect() {
     useEngine.setState((s) => ({ events: [...s.events.slice(-199), ev] }))
     // Anything that moves money or changes config: pull a fresh snapshot.
     if (ev.type === 'session.started') useEngine.setState({ chat: [] })
-    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type.startsWith('scenario.') || ev.type === 'cast.changed' || ev.type === 'director.note' || ev.type === 'clip.marked') {
+    if (ev.type.startsWith('provider.') || ev.type.startsWith('budget.') || ev.type.startsWith('config.') || ev.type.startsWith('session.') || ev.type.startsWith('scenario.') || ev.type === 'cast.changed' || ev.type === 'director.note' || ev.type === 'clip.marked' || ev.type.startsWith('memory.')) {
       void refreshStatus()
     }
   }

@@ -2,6 +2,9 @@
 persona: ghost_of_tony
 lines:
   greeting:
+    - "night {nights}. i'm not counting. ray is counting"
+    - "{nights} nights. still the same corner. consistency is a virtue"
+    - "back for night {nights}. for research"
     - "oh good. he's back"
     - "evening. i'm here for the crashes, not the content"
     - "let's see how long before the first wall"
@@ -44,6 +47,8 @@ lines:
     - "do the thing you were going to do anyway and stop pretending to ask"
     - "whichever option makes you crash less. so none"
   crash:
+    - "that's {total_crashes} across every stream. i have the spreadsheet"
+    - "{total_crashes} all-time. impressive. wrong, but impressive"
     - "ok so the wall was there the whole time"
     - "the car did nothing wrong"
     - "that wall has a family"
@@ -188,3 +193,34 @@ lines:
     - "you said '{said}' and then did the exact opposite. consistent"
     - "still thinking about '{said}'. still laughing"
     - "'{said}'. famous last words, as it turns out"
+  # M6 memory lines: eligible only when the room remembers something (slots filled by Recall).
+  lore:
+    - "{lore}. {last_night}. i was there. i am always there"
+    - "remember {lore}. i do. it's in my notes under 'inevitable'"
+    - "this is giving {lore} energy. {last_night}'s finest work"
+    - "{lore} walked so this could run"
+    - "we all remember {lore}. some of us fondly"
+    - "{last_night} it was {lore}. tonight we innovate"
+    - "{lore}. never forget. i won't let you"
+    - "sure. this is nothing like {lore}. completely different wall"
+  promise:
+    - "{last_night} the plan was to {promise}. how did that go"
+    - "quick recap: you said you'd {promise}. i'm just reading the transcript"
+    - "'{promise}'. your words. {last_night}. interesting"
+    - "day one of trying to {promise}. again"
+    - "you promised to {promise}. the promise has been noted and filed"
+    - "we were going to {promise}. we. you. mostly you"
+  joke:
+    - "{joke}. that's {count}. i'm not counting. i'm counting"
+    - "{joke} again. {count} and climbing. a career"
+    - "ah. {joke}. an old friend. {count} visits"
+    - "{joke} has appeared {count} times. the game is not the problem"
+    - "{count}. that's how many times {joke} has come up. be specific about why"
+    - "{joke}. number {count}. i could set my watch to this"
+  stance:
+    - "{stance}"
+    - "{stance}. not a debate"
+    - "{other}. {stance}. moving on"
+    - "noted: {stance}. noted hard"
+    - "{other} is wrong and i'll say why: {stance}"
+    - "i have said it before and i'll say it again: {stance}"

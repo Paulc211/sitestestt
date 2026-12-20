@@ -9,13 +9,13 @@ no paid calls, no model downloads. The architecture is real; the AI providers ar
 |---|---|
 | `engine/` | Python engine: event bus, config, SQLite store, spend ledger, provider gateway, personas and BanterEngine, Director, scenario player, chat service, FastAPI server, desktop entry point |
 | `ui/` | React + Vite + Tailwind desktop UI, plus the plain-TS OBS overlay page (both served by the engine) |
-| `config/config.yaml` | Role routing, budgets, Director defaults. Hot-reloaded. |
+| `config/config.yaml` | Role routing, budgets, Director and memory defaults. Hot-reloaded. |
 | `config/pricing.yaml` | Per-model prices with verification status |
-| `config/personas/` | Voice bibles (`<id>.yaml`), line banks (`banks/<id>.yaml`) and bits (`bits.yaml`). Edit to change a persona. |
+| `config/personas/` | Voice bibles with opinions (`<id>.yaml`), line banks (`banks/<id>.yaml`), bits (`bits.yaml`) and running-joke motifs (`motifs.yaml`). Edit to change a persona. |
 | `tests/` | pytest suite (run before every milestone review) |
-| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `08` milestone reports, `adr/` decisions, `obs-setup.md` |
+| `docs/` | `01` discovery, `02` cost analysis, `03` Phase 1 plan, `04` to `09` milestone reports, `adr/` decisions, `obs-setup.md` |
 | `scenarios/` | Scripted sessions (speech + scene events) for the ScenarioPlayer |
-| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats) |
+| `tools/` | `cost_model.py`, `inspect_pc.ps1`, `run_scenario.py` (headless scenario with pacing stats; `--nights N` for memory) |
 | `mockup/` | Source of the UI mockup canvas |
 
 ## Quick start (development)
@@ -89,6 +89,26 @@ recovers it with the same log and spend. Add `http://127.0.0.1:8711/overlay` as 
 Source (transparent, read-only); see `docs/obs-setup.md`. **Mark clip** and strong key moments
 write a moment and ask the OBS client to save the replay buffer. In Phase 1 that client is a mock:
 the request is logged and nothing is saved, and the UI says so.
+
+## Memory
+
+Ending a session consolidates it: lore (what happened), promises (what you said you would do),
+running jokes, stance clashes between personas and stats are written to the `memories` table,
+and relationships are recomputed from history. The next night the Director brings a few of them
+up, rationed (`memory:` in `config.yaml`), in each persona's own voice, and two personas who
+disagree on a topic clash about it in a thread. The Memory screen lists, edits, forgets and
+restores memories; forgetting removes a memory from the room immediately, even from a line
+already planned. The consolidation also makes one `memory`-role gateway call: in Phase 1 that is
+the mock provider, priced and ledgered, and nothing from its reply is written. Headless check:
+
+```bash
+python -m tools.run_scenario --nights 2 --speed 50
+```
+
+API: `GET /api/memory` (`kind`, `persona`, `q`, `forgotten`), `GET /api/memory/summary`,
+`GET /api/memory/relationships`, `PUT /api/memory/{id}`, `DELETE /api/memory/{id}?hard=1`,
+`POST /api/memory/{id}/restore`, `POST /api/memory/forget`, `POST /api/memory/consolidate/{sid}`
+(writes need the token). Design: `docs/adr/0002-social-memory.md`, report `docs/09-m6-report.md`.
 
 ## Local API security
 

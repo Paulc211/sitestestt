@@ -4,6 +4,7 @@ import Cast from './screens/Cast'
 import DirectorPanel from './screens/DirectorPanel'
 import SessionBar from './screens/SessionBar'
 import Sessions from './screens/Sessions'
+import MemoryScreen from './screens/Memory'
 
 const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 
@@ -12,7 +13,7 @@ const usd = (v: number | undefined, d = 2) => (v ?? 0).toFixed(d)
 export default function App() {
   const { connected, authed, status, events, chat, send } = useEngine()
   const [text, setText] = useState('')
-  const [screen, setScreen] = useState<'live' | 'cast' | 'sessions'>('live')
+  const [screen, setScreen] = useState<'live' | 'cast' | 'sessions' | 'memory'>('live')
 
   useEffect(() => {
     connect()
@@ -54,18 +55,18 @@ export default function App() {
           </span>
         )}
         <nav className="flex gap-1 ml-4" aria-label="screens">
-          {(['live', 'cast', 'sessions'] as const).map((s) => (
+          {(['live', 'cast', 'sessions', 'memory'] as const).map((s) => (
             <button key={s} onClick={() => setScreen(s)} className={`text-xs px-3 py-1 rounded-full border ${screen === s ? 'border-accent text-accent' : 'border-line text-muted'}`} aria-current={screen === s ? 'page' : undefined}>
-              {s === 'live' ? 'Live' : s === 'cast' ? 'Cast' : 'Sessions'}
+              {s === 'live' ? 'Live' : s === 'cast' ? 'Cast' : s === 'sessions' ? 'Sessions' : 'Memory'}
             </button>
           ))}
         </nav>
         <span className="flex-1" />
         <SessionBar />
-        <span className="text-xs text-dim ml-3">M5 overlay build</span>
+        <span className="text-xs text-dim ml-3">M6 memory build</span>
       </header>
 
-      {screen === 'cast' ? <Cast /> : screen === 'sessions' ? <Sessions /> : (
+      {screen === 'cast' ? <Cast /> : screen === 'sessions' ? <Sessions /> : screen === 'memory' ? <MemoryScreen /> : (
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_1fr_320px] gap-4 p-5 min-h-0">
         <section className="flex flex-col gap-3 min-w-0">
           <h1 className="text-lg font-semibold">Chat</h1>
@@ -78,6 +79,8 @@ export default function App() {
                   {m.addressed_handle && <span className="text-muted">↳ @{m.addressed_handle}</span>}
                   <span className="text-dim">{m.kind !== 'bank' ? m.kind : m.trigger}{m.lang !== 'en' ? ` · ${m.lang}` : ''}</span>
                   {m.key_moment && <span className="px-1.5 rounded bg-accent/15 text-accent">★ {m.key_moment.replace('_', ' ')}</span>}
+                  {m.memory && <span className="px-1.5 rounded bg-ok/15 text-ok" title={m.memory.text}>↺ remembers{m.memory.night ? ` · night ${m.memory.night}` : ''}</span>}
+                  {m.kind === 'stance' && <span className="px-1.5 rounded bg-warn/15 text-warn">⚡ {m.topic ? m.topic.replace('_', ' ') : 'stance'}</span>}
                   <span className={`px-1.5 rounded ${m.source.startsWith('llm') ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn'}`}>
                     {m.source.startsWith('llm') ? `model · $${usd(m.usd, 6)}` : `banter · free${m.reason ? ` · ${m.reason}` : ''}`}
                   </span>
@@ -107,7 +110,7 @@ export default function App() {
             {events.map((ev, i) => (
               <div key={i} className="flex gap-3">
                 <span className="text-dim tabular-nums">{new Date(ev.ts * 1000).toLocaleTimeString()}</span>
-                <span className={ev.type.startsWith('speech') || ev.type.startsWith('scene') ? 'text-ok' : ev.type.startsWith('budget') || ev.type.startsWith('clip') ? 'text-warn' : ev.type.startsWith('provider') || ev.type.startsWith('director') || ev.type.startsWith('session') ? 'text-accent' : 'text-muted'}>{ev.type}</span>
+                <span className={ev.type.startsWith('speech') || ev.type.startsWith('scene') ? 'text-ok' : ev.type.startsWith('budget') || ev.type.startsWith('clip') ? 'text-warn' : ev.type.startsWith('provider') || ev.type.startsWith('director') || ev.type.startsWith('session') || ev.type.startsWith('memory') ? 'text-accent' : 'text-muted'}>{ev.type}</span>
                 <span className={`truncate ${ev.type === 'director.note' ? 'text-text' : 'text-muted'}`}>{ev.type === 'director.note' ? String(ev.data.text) : JSON.stringify(ev.data)}</span>
               </div>
             ))}

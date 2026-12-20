@@ -21,6 +21,9 @@ export type PersonaPublic = {
   bank_by_trigger: Record<string, number>
   languages: { en: number; es: number; mix: number }
   session: { last_spoke_at: number | null; messages: number }
+  nights: number
+  history: Record<string, { strength: number; interactions: number; shared_nights: number }>
+  opinions: { topic: string; side: 'for' | 'against'; stance: string }[]
 }
 
 export async function fetchCast(): Promise<PersonaPublic[]> {

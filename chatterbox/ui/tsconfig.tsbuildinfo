@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/app/api.ts","./src/app/ws.ts","./src/overlay/main.ts","./src/screens/Cast.tsx","./src/screens/DirectorPanel.tsx","./src/screens/SessionBar.tsx","./src/screens/Sessions.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/app/api.ts","./src/app/ws.ts","./src/overlay/main.ts","./src/screens/Cast.tsx","./src/screens/DirectorPanel.tsx","./src/screens/Memory.tsx","./src/screens/SessionBar.tsx","./src/screens/Sessions.tsx"],"version":"5.9.3"}

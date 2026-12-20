@@ -31,6 +31,15 @@ class Context:
     said: str | None = None  # the streamer's most recent notable sentence
     minutes: int | None = None  # minutes of silence
     other: str | None = None  # another persona's handle
+    # M6 memory slots: filled by Recall for one step; None keeps memory lines ineligible.
+    nights: int | None = None  # nights this persona has attended (filled only from the second night)
+    last_night: str | None = None  # "last stream", "two streams ago", ...
+    lore: str | None = None
+    promise: str | None = None
+    joke: str | None = None
+    count: int | None = None
+    stance: str | None = None
+    total_crashes: int | None = None
 
     def fill(self, line: Line) -> str | None:
         values: dict[str, Any] = {
@@ -42,6 +51,14 @@ class Context:
             "said": self.said,
             "minutes": self.minutes,
             "other": self.other,
+            "nights": self.nights,
+            "last_night": self.last_night,
+            "lore": self.lore,
+            "promise": self.promise,
+            "joke": self.joke,
+            "count": self.count,
+            "stance": self.stance,
+            "total_crashes": self.total_crashes,
         }
         for s in line.slots:
             if values.get(s) is None:

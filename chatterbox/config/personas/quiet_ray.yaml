@@ -17,12 +17,14 @@ voice:
   emoji_budget: 0
   language_mix: 0
   caps: never
-interests: {callback: 1.0, silence: 0.9, story: 0.8, speech: 0.4, question: 0.2, crash: 0.3, death: 0.3, win: 0.3, fail: 0.2, cop: 0.2, driving: 0.2, menu: 0.4, hype: 0.1, roast: 0.3, spanish: 0.2, greeting: 0.3}
+interests: {callback: 1.0, silence: 0.9, story: 0.8, speech: 0.4, question: 0.2, crash: 0.3, death: 0.3, win: 0.3, fail: 0.2, cop: 0.2, driving: 0.2, menu: 0.4, hype: 0.1, roast: 0.3, spanish: 0.2, greeting: 0.3, lore: 0.9, promise: 0.9, joke: 0.5, stance: 0.4}
 relationships:
   - {to: streamer, kind: regular, note: "has watched everything, remembers everything, says almost nothing"}
   - {to: nessa_og, kind: ally, note: "the two who were here first; they do not need to talk about it"}
   - {to: ghost_of_tony, kind: ignores, note: "never responds to tony; tony hates it"}
   - {to: gta_nerd_marcus, kind: respects, note: "reads the lectures to the end"}
+opinions:                 # stances held for good; opposite sides on a topic disagree every night
+  - {topic: skill, side: against, stance: "he's the same as night one"}
 activity: 0.2
 threshold: 0.7
 examples:

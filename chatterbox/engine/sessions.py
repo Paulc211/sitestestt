@@ -38,8 +38,11 @@ class SessionManager:
             self.end("replaced")
         sid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         now = time.time()
-        self.store.connect().execute(
-            "INSERT INTO sessions (id, started_at, game, config_snapshot, state, title, paused_s) VALUES (?,?,?,?,?,?,0)",
+        con = self.store.connect()
+        night = int(con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]) + 1
+        con.execute(
+            "INSERT INTO sessions (id, started_at, game, config_snapshot, state, title, paused_s, night) "
+            "VALUES (?,?,?,?,?,?,0,?)",
             (
                 sid,
                 now,
@@ -47,6 +50,7 @@ class SessionManager:
                 json.dumps(config_snapshot or {}),
                 "live",
                 title or time.strftime("%a %b %d, %H:%M"),
+                night,
             ),
         )
         self.current_id, self.started_at, self.state = sid, now, "live"
@@ -132,19 +136,29 @@ class SessionManager:
         paused = self.paused_s + ((time.time() - self.paused_at) if self.paused_at else 0.0)
         return max(0.0, time.time() - self.started_at - paused)
 
+    def night(self, session_id: str | None = None) -> int | None:
+        """Ordinal of a session: 1 = the first night ever. None without a session."""
+        sid = session_id or self.current_id
+        if not sid:
+            return None
+        row = self.store.connect().execute("SELECT night FROM sessions WHERE id=?", (sid,)).fetchone()
+        return int(row["night"]) if row and row["night"] is not None else None
+
     def info(self) -> dict[str, Any]:
-        title = None
+        title, night = None, None
         if self.current_id:
             row = (
                 self.store.connect()
-                .execute("SELECT title FROM sessions WHERE id=?", (self.current_id,))
+                .execute("SELECT title, night FROM sessions WHERE id=?", (self.current_id,))
                 .fetchone()
             )
             title = row["title"] if row else None
+            night = row["night"] if row else None
         return {
             "id": self.current_id,
             "state": self.state if self.current_id else "none",
             "title": title,
+            "night": night,
             "started_at": self.started_at,
             "elapsed_s": round(self.elapsed_s(), 1),
             "paused_s": round(self.paused_s + ((time.time() - self.paused_at) if self.paused_at else 0.0), 1),
@@ -156,6 +170,7 @@ class SessionManager:
             self.store.connect()
             .execute(
                 "SELECT s.id, s.title, s.game, s.started_at, s.ended_at, s.state, s.paused_s, s.ended_reason, s.summary, "
+                "s.night, s.consolidated_at, "
                 "(SELECT COUNT(*) FROM chat_messages c WHERE c.session_id=s.id) AS messages, "
                 "(SELECT COUNT(*) FROM moments m WHERE m.session_id=s.id) AS moments "
                 "FROM sessions s ORDER BY s.started_at DESC LIMIT ?",

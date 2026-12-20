@@ -19,6 +19,7 @@ EXPECTED_TABLES = {
     "moments",
     "relationships",
     "persona_state",
+    "memories",
     "spend_ledger",
     "settings_log",
     "transcript_fts",
@@ -39,7 +40,12 @@ class MemoryStore:
         "spend_ledger": {"pid": "INTEGER", "updated_ts": "REAL", "note": "TEXT"},
         # M4: conversation threads. reply_to = chat_messages.id this answers; addressed_to = persona id
         # or "streamer"; key_moment = kind when the Director promoted the beat.
-        "chat_messages": {"reply_to": "INTEGER", "addressed_to": "TEXT", "key_moment": "TEXT"},
+        "chat_messages": {
+            "reply_to": "INTEGER",
+            "addressed_to": "TEXT",
+            "key_moment": "TEXT",
+            "topic": "TEXT",
+        },
         # M5: session lifecycle (live | paused | ended), pause bookkeeping, title and end summary.
         "sessions": {
             "state": "TEXT",
@@ -48,6 +54,17 @@ class MemoryStore:
             "paused_s": "REAL DEFAULT 0",
             "ended_reason": "TEXT",
             "summary": "TEXT",
+            # M6
+            "night": "INTEGER",
+            "consolidated_at": "REAL",
+        },
+        # M6: room context on moments (lore phrasing) and relationship history.
+        "moments": {"kind": "TEXT", "place": "TEXT", "car": "TEXT"},
+        "relationships": {
+            "note": "TEXT",
+            "interactions": "INTEGER DEFAULT 0",
+            "shared_nights": "INTEGER DEFAULT 0",
+            "last_session": "TEXT",
         },
     }
 
