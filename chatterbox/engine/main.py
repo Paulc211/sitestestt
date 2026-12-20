@@ -49,7 +49,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.headless:
         print(f"CHATTERBOX engine (headless) at {url}")
-        server.run()
+        try:
+            server.run()
+        except KeyboardInterrupt:
+            # Ctrl+C on Windows surfaces here after uvicorn's own shutdown (seen on the validation run);
+            # the open session is recovered as paused on the next start, so there is nothing to do.
+            pass
+        print("CHATTERBOX engine stopped")
         return 0
 
     thread = threading.Thread(target=server.run, name="engine-server", daemon=True)
