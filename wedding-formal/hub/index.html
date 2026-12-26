@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RSVP Hub — Name Here &amp; Name Here</title>
+<meta name="claude:search" content="The host and planner hub for a demo wedding invitation site. After signing in with a demo account, it shows which households have reserved seats and how many, with totals for confirmed, declined and awaiting reply, a seats-confirmed progress bar, a searchable and filterable guest list, a recent activity feed and CSV export. Admins can add or edit guests and reset the demo data. Also called an RSVP tracker, guest list dashboard or wedding admin panel.">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -197,7 +198,7 @@
         <p id="updatedAt">Updates live as guests respond on the invitation.</p>
       </div>
       <div class="tools">
-        <a class="btn ghost sm" href="../" target="_blank" rel="noopener">Open invitation</a>
+        <a class="btn ghost sm" href="../index.html">Open invitation</a>
         <button class="btn ghost sm" id="refreshBtn">Refresh</button>
         <button class="btn sm" id="exportBtn">Export CSV</button>
       </div>
@@ -253,7 +254,7 @@
       </aside>
     </div>
   </main>
-  <footer class="foot"><a href="../">Back to the invitation</a></footer>
+  <footer class="foot"><a href="../index.html">Back to the invitation</a></footer>
 </div>
 
 <dialog id="guestDlg">
@@ -390,10 +391,16 @@
   $('search').addEventListener('input', (e) => { query = e.target.value; render(); });
   $('refreshBtn').addEventListener('click', () => { render(); toast('Refreshed'); });
   $('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([S.toCSV()], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rsvp-list.csv'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('CSV exported');
+    const csv = S.toCSV();
+    try {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rsvp-list.csv'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) { /* downloads may be blocked in embedded previews */ }
+    /* also copy to the clipboard so the export works where downloads are blocked */
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(csv).then(() => toast('CSV downloaded and copied to clipboard'), () => toast('CSV downloaded'));
+    } else toast('CSV downloaded');
   });
 
   /* admin: table actions */
@@ -439,5 +446,6 @@
   boot();
 })();
 </script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

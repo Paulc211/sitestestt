@@ -87,16 +87,18 @@
   function read() {
     try {
       const raw = global.localStorage.getItem(CONFIG.storageKey);
-      if (!raw) return null;
+      if (!raw) return memState;
       const s = JSON.parse(raw);
       return Object.assign(emptyState(), s);
     } catch (e) {
-      return null;
+      return memState;
     }
   }
 
+  let memState = null;
   function write(state) {
-    global.localStorage.setItem(CONFIG.storageKey, JSON.stringify(state));
+    memState = state;
+    try { global.localStorage.setItem(CONFIG.storageKey, JSON.stringify(state)); } catch (e) { /* storage may be unavailable */ }
     changeListeners.forEach(function (fn) { try { fn(); } catch (e) { /* ignore */ } });
   }
 
@@ -270,19 +272,21 @@
   }
 
   /* -------------------------------------------------------------------- auth */
+  let memSession = null;
   const Auth = {
     login: function (username, password) {
       const u = String(username || "").trim().toLowerCase();
       const acct = CONFIG.accounts.find(function (a) { return a.username.toLowerCase() === u && a.password === password; });
       if (!acct) return null;
       const session = { username: acct.username, name: acct.name, role: acct.role, at: new Date().toISOString() };
-      global.sessionStorage.setItem(CONFIG.sessionKey, JSON.stringify(session));
+      memSession = session;
+      try { global.sessionStorage.setItem(CONFIG.sessionKey, JSON.stringify(session)); } catch (e) { /* storage may be unavailable */ }
       return session;
     },
     current: function () {
-      try { return JSON.parse(global.sessionStorage.getItem(CONFIG.sessionKey) || "null"); } catch (e) { return null; }
+      try { return JSON.parse(global.sessionStorage.getItem(CONFIG.sessionKey) || "null") || memSession; } catch (e) { return memSession; }
     },
-    logout: function () { global.sessionStorage.removeItem(CONFIG.sessionKey); },
+    logout: function () { memSession = null; try { global.sessionStorage.removeItem(CONFIG.sessionKey); } catch (e) { /* ignore */ } },
   };
 
   global.WEDDING_CONFIG = CONFIG;
