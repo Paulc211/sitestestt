@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSVP Hub — Name Here &amp; Name Here</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ivory:#f8f4ec;--parchment:#efe7d9;--cream:#fffdf8;
+    --gold:#b39a62;--gold-deep:#8d7440;--gold-pale:#e4d7b8;
+    --ink:#24211c;--ink-soft:#6c6459;--line:rgba(141,116,64,.32);
+    --ok:#5f7a5a;--ok-bg:#e7eee3;--no:#8a3b2d;--no-bg:#f3e3df;--wait:#8d7440;--wait-bg:#f2ead8;
+    --shadow:0 30px 70px -40px rgba(36,33,28,.45);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Jost',system-ui,sans-serif;font-weight:300;color:var(--ink);background:var(--ivory);line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh}
+  h1,h2,h3,.serif{font-family:'Cormorant Garamond',Georgia,serif;font-weight:400;line-height:1.1}
+  a{color:inherit;text-decoration:none}
+  button{font-family:'Jost',sans-serif}
+  .eyebrow{font-size:.64rem;letter-spacing:.34em;text-transform:uppercase;color:var(--gold-deep);font-weight:400}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 24px;border:1px solid var(--gold);font-size:.66rem;letter-spacing:.28em;text-transform:uppercase;color:var(--gold-deep);background:transparent;cursor:pointer;transition:all .3s}
+  .btn:hover{background:var(--gold);color:#fffdf8}
+  .btn.solid{background:var(--gold);color:#fffdf8}
+  .btn.solid:hover{background:var(--gold-deep);border-color:var(--gold-deep)}
+  .btn.ghost{border-color:var(--line);color:var(--ink-soft)}
+  .btn.ghost:hover{background:var(--parchment);color:var(--ink)}
+  .btn.danger{border-color:#c9a7a0;color:var(--no)}
+  .btn.danger:hover{background:var(--no);border-color:var(--no);color:#fff}
+  .btn.sm{padding:8px 14px;font-size:.6rem;letter-spacing:.2em}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .hidden{display:none !important}
+
+  /* ---- login ---------------------------------------------------------- */
+  #login{min-height:100vh;display:grid;place-items:center;padding:40px 20px;background:
+    radial-gradient(ellipse at top, rgba(228,215,184,.5), transparent 60%), var(--parchment)}
+  .login-card{width:min(440px,100%);background:var(--cream);border:1px solid var(--line);padding:56px 48px;position:relative;box-shadow:var(--shadow);text-align:center;animation:rise .9s ease both}
+  .login-card::before{content:"";position:absolute;inset:9px;border:1px solid rgba(141,116,64,.2);pointer-events:none}
+  @media(max-width:480px){.login-card{padding:44px 26px}}
+  .login-card .mono{font-family:'Cormorant Garamond',serif;font-size:1.8rem;letter-spacing:.3em;color:var(--gold-deep)}
+  .login-card h1{font-size:2rem;margin-top:8px}
+  .login-card p.sub{color:var(--ink-soft);font-size:.92rem;margin-top:8px}
+  .login-card form{margin-top:30px;text-align:left}
+  .field{margin-bottom:22px}
+  .field label{display:block;font-size:.62rem;letter-spacing:.3em;text-transform:uppercase;color:var(--gold-deep);margin-bottom:8px}
+  .field input,.field select{width:100%;background:transparent;border:0;border-bottom:1px solid var(--line);padding:10px 2px;font-family:'Cormorant Garamond',serif;font-size:1.3rem;color:var(--ink);outline:none;transition:border-color .3s}
+  .field input:focus,.field select:focus{border-bottom-color:var(--gold-deep)}
+  .field input::placeholder{color:#b1a799}
+  .err{display:none;color:var(--no);font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.05rem;margin-top:12px;text-align:center}
+  .err.show{display:block}
+  .full{width:100%}
+  .demo-hint{margin-top:26px;font-size:.7rem;letter-spacing:.06em;color:var(--ink-soft);border-top:1px dashed var(--line);padding-top:16px;line-height:1.8}
+  .demo-hint b{font-weight:500;color:var(--gold-deep)}
+  .demo-hint code{font-family:'Jost',sans-serif;font-weight:500;color:var(--ink)}
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+  /* ---- app ------------------------------------------------------------ */
+  header.top{background:var(--cream);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  header.top .in{width:min(1240px,calc(100% - 40px));margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 0}
+  header.top .brand{display:flex;align-items:center;gap:16px}
+  header.top .mono{font-family:'Cormorant Garamond',serif;font-size:1.4rem;letter-spacing:.3em;color:var(--gold-deep)}
+  header.top .brand .t{font-family:'Cormorant Garamond',serif;font-size:1.2rem}
+  header.top .brand .t small{display:block;font-family:'Jost',sans-serif;font-size:.6rem;letter-spacing:.28em;text-transform:uppercase;color:var(--ink-soft)}
+  header.top .user{display:flex;align-items:center;gap:14px;font-size:.85rem}
+  .badge{display:inline-block;padding:3px 10px;border:1px solid var(--line);font-size:.58rem;letter-spacing:.24em;text-transform:uppercase;color:var(--gold-deep)}
+  .badge.admin{background:var(--gold);color:#fffdf8;border-color:var(--gold-deep)}
+  @media(max-width:640px){header.top .brand .t,header.top .user .name{display:none}}
+
+  main{width:min(1240px,calc(100% - 40px));margin:0 auto;padding:36px 0 80px}
+  .title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:28px}
+  .title-row h2{font-size:2.4rem}
+  .title-row p{color:var(--ink-soft);font-size:.9rem;margin-top:4px}
+  .title-row .tools{display:flex;gap:10px;flex-wrap:wrap}
+
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+  .stat{background:var(--cream);border:1px solid var(--line);padding:22px 22px 18px;position:relative}
+  .stat::after{content:"";position:absolute;left:22px;right:22px;bottom:0;height:2px;background:var(--gold-pale)}
+  .stat .n{font-family:'Cormorant Garamond',serif;font-size:2.6rem;line-height:1;font-weight:500}
+  .stat .l{font-size:.62rem;letter-spacing:.28em;text-transform:uppercase;color:var(--ink-soft);margin-top:8px}
+  .stat .s{font-size:.78rem;color:var(--ink-soft);margin-top:4px}
+  .stat.ok .n{color:var(--ok)} .stat.no .n{color:var(--no)} .stat.wait .n{color:var(--wait)}
+  @media(max-width:1000px){.stats{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+
+  .progress{margin-top:22px;background:var(--cream);border:1px solid var(--line);padding:20px 24px}
+  .progress .row{display:flex;justify-content:space-between;font-size:.72rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:10px;flex-wrap:wrap;gap:8px}
+  .progress .bar{height:10px;background:var(--parchment);position:relative;overflow:hidden}
+  .progress .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);transition:width .8s ease}
+  .progress .bar b{position:absolute;top:0;bottom:0;background:var(--gold-pale);transition:left .8s ease,width .8s ease}
+  .progress .legend{display:flex;gap:18px;font-size:.72rem;color:var(--ink-soft);margin-top:10px;flex-wrap:wrap}
+  .progress .legend span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+  .progress .legend .c::before{background:var(--ok)} .progress .legend .p::before{background:var(--gold-pale)} .progress .legend .o::before{background:var(--parchment);border:1px solid var(--line)}
+
+  .grid2{display:grid;grid-template-columns:1fr 340px;gap:22px;margin-top:28px;align-items:start}
+  @media(max-width:980px){.grid2{grid-template-columns:1fr}}
+  .panel{background:var(--cream);border:1px solid var(--line)}
+  .panel .ph{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 22px;border-bottom:1px solid var(--line)}
+  .panel .ph h3{font-size:1.6rem}
+  .filters{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:transparent;padding:6px 12px;font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft);cursor:pointer;transition:all .25s}
+  .chip.on,.chip:hover{border-color:var(--gold-deep);color:var(--gold-deep);background:var(--parchment)}
+  .search{border:1px solid var(--line);background:transparent;padding:8px 12px;font-family:'Jost',sans-serif;font-size:.85rem;outline:none;min-width:200px;color:var(--ink)}
+  .search:focus{border-color:var(--gold-deep)}
+
+  table{width:100%;min-width:760px;border-collapse:collapse;font-size:.9rem}
+  thead th{text-align:left;font-weight:400;font-size:.6rem;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-soft);padding:14px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+  tbody td{padding:14px 16px;border-bottom:1px solid rgba(141,116,64,.14);vertical-align:top}
+  tbody tr:hover{background:rgba(228,215,184,.18)}
+  td .gname{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:500}
+  td .sub{font-size:.76rem;color:var(--ink-soft)}
+  .st{display:inline-block;padding:4px 10px;font-size:.58rem;letter-spacing:.22em;text-transform:uppercase;border:1px solid transparent}
+  .st.confirmed{background:var(--ok-bg);color:var(--ok)} .st.declined{background:var(--no-bg);color:var(--no)} .st.pending{background:var(--wait-bg);color:var(--wait)}
+  td .seats{font-family:'Cormorant Garamond',serif;font-size:1.3rem;font-weight:500}
+  td .seats small{font-size:.8rem;color:var(--ink-soft);font-family:'Jost',sans-serif;font-weight:300}
+  td .note{font-style:italic;font-family:'Cormorant Garamond',serif;font-size:1rem;color:var(--ink-soft);max-width:220px}
+  td .acts{display:flex;gap:6px;flex-wrap:wrap}
+  .iconbtn{border:1px solid var(--line);background:transparent;width:30px;height:30px;display:inline-grid;place-items:center;cursor:pointer;color:var(--ink-soft);transition:all .25s}
+  .iconbtn:hover{border-color:var(--gold-deep);color:var(--gold-deep)}
+  .iconbtn.del:hover{border-color:var(--no);color:var(--no)}
+  .iconbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5}
+  .empty{padding:40px;text-align:center;color:var(--ink-soft);font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.15rem}
+  .table-wrap{overflow-x:auto}
+  .tfoot{padding:14px 22px;font-size:.74rem;color:var(--ink-soft);border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+  .feed{list-style:none}
+  .feed li{display:flex;gap:14px;padding:14px 22px;border-bottom:1px solid rgba(141,116,64,.14)}
+  .feed li:last-child{border-bottom:0}
+  .feed .dot{width:9px;height:9px;transform:rotate(45deg);margin-top:8px;flex:none;background:var(--gold-pale)}
+  .feed .dot.ok{background:var(--ok)} .feed .dot.no{background:var(--no)}
+  .feed .who{font-family:'Cormorant Garamond',serif;font-size:1.1rem;font-weight:500}
+  .feed .what{font-size:.82rem;color:var(--ink-soft)}
+  .feed .when{font-size:.68rem;letter-spacing:.1em;color:var(--ink-soft);margin-top:2px;text-transform:uppercase}
+
+  .admin-box{margin-top:22px}
+  .admin-box .body{padding:18px 22px;display:flex;gap:10px;flex-wrap:wrap}
+  .admin-box p{font-size:.82rem;color:var(--ink-soft);padding:0 22px 18px}
+
+  dialog{border:1px solid var(--line);background:var(--cream);padding:0;width:min(460px,calc(100% - 32px));box-shadow:var(--shadow)}
+  dialog::backdrop{background:rgba(36,33,28,.45);backdrop-filter:blur(3px)}
+  dialog .dbody{padding:36px 36px 30px;position:relative}
+  dialog .dbody::before{content:"";position:absolute;inset:8px;border:1px solid rgba(141,116,64,.2);pointer-events:none}
+  dialog h3{font-size:1.9rem;text-align:center}
+  dialog p.sub{text-align:center;color:var(--ink-soft);font-size:.88rem;margin-top:6px;margin-bottom:24px}
+  dialog .dactions{display:flex;gap:10px;justify-content:flex-end;margin-top:10px}
+
+  .toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,20px);background:var(--ink);color:#f1e9d9;padding:12px 22px;font-size:.72rem;letter-spacing:.2em;text-transform:uppercase;opacity:0;transition:all .4s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  footer.foot{text-align:center;font-size:.66rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft);padding:0 20px 30px}
+  footer.foot a{border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+
+<!-- ══════════════ LOGIN ══════════════ -->
+<section id="login">
+  <div class="login-card">
+    <div class="mono">N &amp; N</div>
+    <h1>RSVP Hub</h1>
+    <p class="sub">Sign in to follow who is reserving, and for how many.</p>
+    <form id="loginForm" novalidate>
+      <div class="field"><label for="u">Username</label><input id="u" autocomplete="username" placeholder="username"></div>
+      <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" placeholder="••••••••"></div>
+      <button class="btn solid full" type="submit">Sign in</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+    <div class="demo-hint">
+      Demo log-ins · <b>host</b> / <code>demo1234</code> (can edit the guest list) · <b>planner</b> / <code>demo1234</code> (view only)<br>
+      Accounts live in <code>data.js</code> for this demo.
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ APP ══════════════ -->
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="in">
+      <div class="brand">
+        <span class="mono">N &amp; N</span>
+        <div class="t">Name Here &amp; Name Here<small>Date Here · Venue Name Here</small></div>
+      </div>
+      <div class="user">
+        <span class="name" id="userName">Host Name Here</span>
+        <span class="badge" id="userRole">viewer</span>
+        <button class="btn ghost sm" id="logoutBtn">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="title-row">
+      <div>
+        <div class="eyebrow">Reservations</div>
+        <h2>Who is coming</h2>
+        <p id="updatedAt">Updates live as guests respond on the invitation.</p>
+      </div>
+      <div class="tools">
+        <a class="btn ghost sm" href="../" target="_blank" rel="noopener">Open invitation</a>
+        <button class="btn ghost sm" id="refreshBtn">Refresh</button>
+        <button class="btn sm" id="exportBtn">Export CSV</button>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="progress">
+      <div class="row"><span>Seats confirmed vs allotted</span><span id="progText"></span></div>
+      <div class="bar"><i id="barOk"></i><b id="barPend"></b></div>
+      <div class="legend"><span class="c">Confirmed</span><span class="p">Awaiting reply</span><span class="o">Declined / unfilled</span></div>
+    </div>
+
+    <div class="grid2">
+      <section class="panel">
+        <div class="ph">
+          <h3>Guest list</h3>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <div class="filters" id="filters">
+              <button class="chip on" data-f="all">All</button>
+              <button class="chip" data-f="confirmed">Confirmed</button>
+              <button class="chip" data-f="pending">Pending</button>
+              <button class="chip" data-f="declined">Declined</button>
+            </div>
+            <input class="search" id="search" placeholder="Search name or phone">
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Guest</th><th>Status</th><th>Attending</th><th>Note</th><th>Responded</th><th class="admin-only"></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div class="empty hidden" id="emptyRows">No guests match.</div>
+        </div>
+        <div class="tfoot"><span id="rowCount"></span><span>Demo data is stored in this browser only.</span></div>
+      </section>
+
+      <aside>
+        <section class="panel">
+          <div class="ph"><h3>Recent activity</h3></div>
+          <ul class="feed" id="feed"></ul>
+        </section>
+
+        <section class="panel admin-box admin-only" id="adminBox">
+          <div class="ph"><h3>Manage</h3><span class="badge admin">admin</span></div>
+          <div class="body">
+            <button class="btn sm" id="addGuestBtn">Add guest</button>
+            <button class="btn ghost sm" id="clearBtn">Clear responses</button>
+            <button class="btn danger sm" id="resetBtn">Reset demo data</button>
+          </div>
+          <p>Add households and set each one's seat allowance. Guests look themselves up by the phone number you enter here.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer class="foot"><a href="../">Back to the invitation</a></footer>
+</div>
+
+<dialog id="guestDlg">
+  <form method="dialog" class="dbody" id="guestForm">
+    <h3 id="dlgTitle">Add guest</h3>
+    <p class="sub">One entry per household or invitation.</p>
+    <div class="field"><label for="gName">Household / guest name</label><input id="gName" placeholder="Guest Name Here" required></div>
+    <div class="field"><label for="gPhone">Phone number</label><input id="gPhone" type="tel" inputmode="tel" placeholder="(000) 000-0000" required></div>
+    <div class="field"><label for="gSeats">Seats allowed</label><input id="gSeats" type="number" min="1" max="20" value="2" required></div>
+    <div class="err" id="dlgErr"></div>
+    <div class="dactions"><button class="btn ghost sm" type="button" id="dlgCancel">Cancel</button><button class="btn solid sm" type="submit" id="dlgSave">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="confirmDlg">
+  <div class="dbody">
+    <h3 id="cTitle">Are you sure?</h3>
+    <p class="sub" id="cText"></p>
+    <div class="dactions"><button class="btn ghost sm" id="cNo">Cancel</button><button class="btn danger sm" id="cYes">Yes, continue</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script src="../data.js"></script>
+<script>
+(function () {
+  const S = window.RSVPStore, A = window.HubAuth;
+  const $ = (id) => document.getElementById(id);
+  let filter = 'all', query = '', editingId = null, session = null;
+
+  /* ---------- auth ---------- */
+  function boot() {
+    session = A.current();
+    $('login').classList.toggle('hidden', !!session);
+    $('app').classList.toggle('hidden', !session);
+    if (session) {
+      $('userName').textContent = session.name;
+      $('userRole').textContent = session.role;
+      $('userRole').classList.toggle('admin', session.role === 'admin');
+      document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', session.role !== 'admin'));
+      render();
+    }
+  }
+  $('loginForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const s = A.login($('u').value, $('p').value);
+    if (!s) { $('loginErr').textContent = 'That username and password do not match.'; $('loginErr').classList.add('show'); return; }
+    $('loginErr').classList.remove('show'); $('p').value = '';
+    boot();
+  });
+  $('logoutBtn').addEventListener('click', () => { A.logout(); boot(); });
+
+  /* ---------- helpers ---------- */
+  const fmtDate = (iso) => iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const rel = (iso) => {
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60); if (h < 24) return h + ' hr ago';
+    const d = Math.round(h / 24); return d === 1 ? 'yesterday' : d + ' days ago';
+  };
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let toastT; function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+  function confirmDlg(title, text) {
+    return new Promise((res) => {
+      $('cTitle').textContent = title; $('cText').textContent = text;
+      const d = $('confirmDlg'); d.showModal();
+      const done = (v) => { d.close(); $('cYes').onclick = $('cNo').onclick = null; res(v); };
+      $('cYes').onclick = () => done(true); $('cNo').onclick = () => done(false);
+    });
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    if (!session) return;
+    const sum = S.summary();
+    $('stats').innerHTML = [
+      ['', sum.households, 'Households invited', sum.seatsAllotted + ' seats allotted'],
+      ['ok', sum.confirmedHouseholds, 'Confirmed', sum.seatsConfirmed + ' seats'],
+      ['no', sum.declinedHouseholds, 'Declined', ''],
+      ['wait', sum.pendingHouseholds, 'Awaiting reply', sum.seatsPending + ' seats open'],
+      ['ok', sum.seatsConfirmed, 'Guests attending', 'of ' + sum.seatsAllotted + ' possible'],
+    ].map(([c, n, l, s]) => `<div class="stat ${c}"><div class="n">${n}</div><div class="l">${l}</div><div class="s">${s}</div></div>`).join('');
+
+    const pctOk = sum.seatsAllotted ? (sum.seatsConfirmed / sum.seatsAllotted) * 100 : 0;
+    const pctPend = sum.seatsAllotted ? (sum.seatsPending / sum.seatsAllotted) * 100 : 0;
+    $('barOk').style.width = pctOk + '%';
+    $('barPend').style.left = pctOk + '%'; $('barPend').style.width = pctPend + '%';
+    $('progText').textContent = sum.seatsConfirmed + ' of ' + sum.seatsAllotted + ' seats confirmed · ' + Math.round(pctOk) + '%';
+
+    const isAdmin = session.role === 'admin';
+    const q = query.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+    const rows = S.rows().filter(r => filter === 'all' || r.status === filter)
+      .filter(r => !q || r.guest.name.toLowerCase().includes(q) || (qd && r.guest.phone.includes(qd)))
+      .sort((a, b) => a.guest.name.localeCompare(b.guest.name));
+    $('rows').innerHTML = rows.map(r => {
+      const g = r.guest, resp = r.response;
+      const attending = r.status === 'confirmed' ? `<span class="seats">${resp.seats}<small> / ${g.seats}</small></span>`
+        : r.status === 'declined' ? `<span class="seats">0<small> / ${g.seats}</small></span>`
+        : `<span class="seats" style="color:var(--ink-soft)">–<small> / ${g.seats}</small></span>`;
+      const acts = isAdmin ? `<td><div class="acts">
+          <button class="iconbtn" title="Edit guest" data-edit="${g.id}"><svg viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16zM13 7l4 4"/></svg></button>
+          <button class="iconbtn del" title="Remove guest" data-del="${g.id}"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg></button>
+        </div></td>` : '';
+      return `<tr>
+        <td><div class="gname">${esc(g.name)}</div><div class="sub">${esc(S.formatPhone(g.phone))} · ${g.seats} ${g.seats === 1 ? 'seat' : 'seats'} allowed</div></td>
+        <td><span class="st ${r.status}">${r.status}</span></td>
+        <td>${attending}</td>
+        <td><div class="note">${resp && resp.note ? esc(resp.note) : '<span style="opacity:.4">—</span>'}</div></td>
+        <td><div class="sub">${resp ? fmtDate(resp.updatedAt) + (resp.updatedAt !== resp.at ? ' <span title="Updated after first reply">(updated)</span>' : '') : '<span style="opacity:.5">Not yet</span>'}</div></td>
+        ${acts}</tr>`;
+    }).join('');
+    $('emptyRows').classList.toggle('hidden', rows.length > 0);
+    $('rowCount').textContent = rows.length + ' of ' + sum.households + ' households shown';
+
+    const feed = S.getActivity().slice(0, 12);
+    $('feed').innerHTML = feed.length ? feed.map(a => `<li>
+        <span class="dot ${a.attending ? 'ok' : 'no'}"></span>
+        <div><div class="who">${esc(a.guestName)}</div>
+        <div class="what">${a.attending ? 'Confirmed ' + a.seats + (a.seats === 1 ? ' seat' : ' seats') : 'Declined'}${a.update ? ' · updated response' : ''}</div>
+        <div class="when">${rel(a.at)}</div></div></li>`).join('')
+      : '<li class="empty">No responses yet.</li>';
+
+    $('updatedAt').textContent = 'Updates live as guests respond on the invitation · last refreshed ' + new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  }
+
+  /* ---------- controls ---------- */
+  $('filters').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    filter = b.dataset.f;
+    document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
+    render();
+  });
+  $('search').addEventListener('input', (e) => { query = e.target.value; render(); });
+  $('refreshBtn').addEventListener('click', () => { render(); toast('Refreshed'); });
+  $('exportBtn').addEventListener('click', () => {
+    const blob = new Blob([S.toCSV()], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rsvp-list.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('CSV exported');
+  });
+
+  /* admin: table actions */
+  $('rows').addEventListener('click', async (e) => {
+    if (!session || session.role !== 'admin') return;
+    const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
+    if (ed) openGuestDlg(ed.dataset.edit);
+    if (del) {
+      const g = S.getGuest(del.dataset.del);
+      if (g && await confirmDlg('Remove ' + g.name + '?', 'Their invitation lookup will stop working and any response is discarded.')) {
+        S.removeGuest(g.id); render(); toast('Guest removed');
+      }
+    }
+  });
+
+  function openGuestDlg(id) {
+    editingId = id || null;
+    const g = id ? S.getGuest(id) : null;
+    $('dlgTitle').textContent = g ? 'Edit guest' : 'Add guest';
+    $('gName').value = g ? g.name : ''; $('gPhone').value = g ? S.formatPhone(g.phone) : ''; $('gSeats').value = g ? g.seats : 2;
+    $('dlgErr').classList.remove('show');
+    $('guestDlg').showModal(); $('gName').focus();
+  }
+  $('addGuestBtn').addEventListener('click', () => openGuestDlg(null));
+  $('dlgCancel').addEventListener('click', () => $('guestDlg').close());
+  $('guestForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    try {
+      const data = { name: $('gName').value, phone: $('gPhone').value, seats: $('gSeats').value };
+      if (editingId) S.updateGuest(editingId, data); else S.addGuest(data);
+      $('guestDlg').close(); render(); toast(editingId ? 'Guest updated' : 'Guest added');
+    } catch (err) { $('dlgErr').textContent = err.message; $('dlgErr').classList.add('show'); }
+  });
+  $('clearBtn').addEventListener('click', async () => {
+    if (await confirmDlg('Clear all responses?', 'Every household goes back to pending. The guest list itself is kept.')) { S.clearResponses(); render(); toast('Responses cleared'); }
+  });
+  $('resetBtn').addEventListener('click', async () => {
+    if (await confirmDlg('Reset demo data?', 'Restores the sample guest list and the three sample responses, and removes any guests you added.')) { S.resetDemo(); render(); toast('Demo data reset'); }
+  });
+
+  /* live updates from the invitation page in another tab */
+  S.onChange(() => render());
+  boot();
+})();
+</script>
+</body>
+</html>
